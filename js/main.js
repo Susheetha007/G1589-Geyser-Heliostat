@@ -29,6 +29,12 @@ const mirror = {
   rotationSpeed: 1.6
 };
 
+const sun = {
+  x: 0,
+  y: 0,
+  radius: 17
+};
+
 let canvasWidth = 0;
 let canvasHeight = 0;
 let previousFrameTime = 0;
@@ -46,6 +52,8 @@ function resizeCanvas() {
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   mirror.x = canvasWidth * 0.75;
   mirror.y = canvasHeight * 0.68;
+  sun.x = canvasWidth * 0.12;
+  sun.y = canvasHeight * 0.15;
 
   if (oldWidth === 0 || oldHeight === 0) {
     player.x = canvasWidth / 2;
@@ -156,6 +164,103 @@ function drawMirror() {
   );
 }
 
+function getReflectedDirection() {
+  const incomingX = mirror.x - sun.x;
+  const incomingY = mirror.y - sun.y;
+  const incomingLength = Math.hypot(incomingX, incomingY);
+  const directionX = incomingX / incomingLength;
+  const directionY = incomingY / incomingLength;
+
+  // The mirror's front-facing normal points upward when its angle is zero.
+  const normalX = Math.sin(mirror.angle);
+  const normalY = -Math.cos(mirror.angle);
+  const directionAlongNormal = directionX * normalX + directionY * normalY;
+
+  // Reflect the incoming ray across the mirror's surface normal.
+  return {
+    x: directionX - 2 * directionAlongNormal * normalX,
+    y: directionY - 2 * directionAlongNormal * normalY
+  };
+}
+
+function getCanvasEdgePoint(startX, startY, directionX, directionY) {
+  let distance = Infinity;
+
+  if (directionX > 0) distance = Math.min(distance, (canvasWidth - startX) / directionX);
+  if (directionX < 0) distance = Math.min(distance, -startX / directionX);
+  if (directionY > 0) distance = Math.min(distance, (canvasHeight - startY) / directionY);
+  if (directionY < 0) distance = Math.min(distance, -startY / directionY);
+
+  return {
+    x: startX + directionX * distance,
+    y: startY + directionY * distance
+  };
+}
+
+function drawSunBeam(startX, startY, endX, endY, isReflected) {
+  context.save();
+  context.lineCap = "round";
+  context.shadowColor = "#ffc46b";
+  context.shadowBlur = isReflected ? 24 : 14;
+  context.strokeStyle = isReflected
+    ? "rgba(255, 190, 91, 0.8)"
+    : "rgba(255, 213, 139, 0.55)";
+  context.lineWidth = isReflected ? 10 : 6;
+  context.beginPath();
+  context.moveTo(startX, startY);
+  context.lineTo(endX, endY);
+  context.stroke();
+
+  context.shadowBlur = 0;
+  context.strokeStyle = isReflected ? "#fff0bc" : "#ffe3a3";
+  context.lineWidth = isReflected ? 3 : 2;
+  context.beginPath();
+  context.moveTo(startX, startY);
+  context.lineTo(endX, endY);
+  context.stroke();
+  context.restore();
+}
+
+function drawSun() {
+  context.save();
+
+  const glow = context.createRadialGradient(
+    sun.x,
+    sun.y,
+    2,
+    sun.x,
+    sun.y,
+    sun.radius * 2.5
+  );
+  glow.addColorStop(0, "rgba(255, 232, 161, 0.95)");
+  glow.addColorStop(0.35, "rgba(255, 190, 91, 0.45)");
+  glow.addColorStop(1, "rgba(255, 190, 91, 0)");
+  context.fillStyle = glow;
+  context.beginPath();
+  context.arc(sun.x, sun.y, sun.radius * 2.5, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#fff0bc";
+  context.beginPath();
+  context.arc(sun.x, sun.y, sun.radius, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+}
+
+function drawSunlight() {
+  const reflectedDirection = getReflectedDirection();
+  const reflectedEnd = getCanvasEdgePoint(
+    mirror.x,
+    mirror.y,
+    reflectedDirection.x,
+    reflectedDirection.y
+  );
+
+  drawSunBeam(sun.x, sun.y, mirror.x, mirror.y, false);
+  drawSunBeam(mirror.x, mirror.y, reflectedEnd.x, reflectedEnd.y, true);
+  drawSun();
+}
+
 function updateGame(time) {
   const elapsed = previousFrameTime ? Math.min((time - previousFrameTime) / 1000, 0.05) : 0;
   previousFrameTime = time;
@@ -179,6 +284,7 @@ function updateGame(time) {
   keepPlayerInBounds();
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
+  drawSunlight();
   drawMirror();
   drawPlayer();
   requestAnimationFrame(updateGame);
