@@ -35,6 +35,25 @@ const sun = {
   radius: 17
 };
 
+const energyCollectors = [
+  {
+    x: 0,
+    y: 0,
+    radius: 17,
+    speedX: 48,
+    speedY: 32,
+    isLit: false
+  },
+  {
+    x: 0,
+    y: 0,
+    radius: 17,
+    speedX: -39,
+    speedY: 43,
+    isLit: false
+  }
+];
+
 let canvasWidth = 0;
 let canvasHeight = 0;
 let previousFrameTime = 0;
@@ -58,12 +77,23 @@ function resizeCanvas() {
   if (oldWidth === 0 || oldHeight === 0) {
     player.x = canvasWidth / 2;
     player.y = canvasHeight / 2;
+    energyCollectors[0].x = canvasWidth * 0.34;
+    energyCollectors[0].y = canvasHeight * 0.28;
+    energyCollectors[1].x = canvasWidth * 0.36;
+    energyCollectors[1].y = canvasHeight * 0.72;
   } else {
     player.x = (player.x / oldWidth) * canvasWidth;
     player.y = (player.y / oldHeight) * canvasHeight;
+    for (const collector of energyCollectors) {
+      collector.x = (collector.x / oldWidth) * canvasWidth;
+      collector.y = (collector.y / oldHeight) * canvasHeight;
+    }
   }
 
   keepPlayerInBounds();
+  for (const collector of energyCollectors) {
+    keepCollectorInBounds(collector);
+  }
 }
 
 function keepPlayerInBounds() {
@@ -259,6 +289,88 @@ function drawSunlight() {
   drawSunBeam(sun.x, sun.y, mirror.x, mirror.y, false);
   drawSunBeam(mirror.x, mirror.y, reflectedEnd.x, reflectedEnd.y, true);
   drawSun();
+
+  return reflectedEnd;
+}
+
+function keepCollectorInBounds(collector) {
+  if (collector.x < collector.radius) {
+    collector.x = collector.radius;
+    collector.speedX = Math.abs(collector.speedX);
+  } else if (collector.x > canvasWidth - collector.radius) {
+    collector.x = canvasWidth - collector.radius;
+    collector.speedX = -Math.abs(collector.speedX);
+  }
+
+  if (collector.y < collector.radius) {
+    collector.y = collector.radius;
+    collector.speedY = Math.abs(collector.speedY);
+  } else if (collector.y > canvasHeight - collector.radius) {
+    collector.y = canvasHeight - collector.radius;
+    collector.speedY = -Math.abs(collector.speedY);
+  }
+}
+
+function moveEnergyCollectors(elapsed) {
+  for (const collector of energyCollectors) {
+    collector.x += collector.speedX * elapsed;
+    collector.y += collector.speedY * elapsed;
+    keepCollectorInBounds(collector);
+  }
+}
+
+function isBeamTouchingCollector(collector, beamEnd) {
+  const beamX = beamEnd.x - mirror.x;
+  const beamY = beamEnd.y - mirror.y;
+  const beamLengthSquared = beamX * beamX + beamY * beamY;
+  const collectorAlongBeam =
+    ((collector.x - mirror.x) * beamX + (collector.y - mirror.y) * beamY) /
+    beamLengthSquared;
+  const closestPoint = Math.max(0, Math.min(1, collectorAlongBeam));
+  const closestX = mirror.x + beamX * closestPoint;
+  const closestY = mirror.y + beamY * closestPoint;
+  const distanceToBeam = Math.hypot(collector.x - closestX, collector.y - closestY);
+
+  return distanceToBeam <= collector.radius + 5;
+}
+
+function drawEnergyCollectors() {
+  energyCollectors.forEach((collector, index) => {
+    context.save();
+    context.translate(collector.x, collector.y);
+
+    context.shadowColor = collector.isLit ? "#ffc46b" : "transparent";
+    context.shadowBlur = collector.isLit ? 24 : 0;
+    context.fillStyle = collector.isLit ? "#e8a85f" : "#263b43";
+    context.strokeStyle = collector.isLit ? "#fff0bc" : "#8aa8a6";
+    context.lineWidth = 3;
+    context.beginPath();
+    context.arc(0, 0, collector.radius, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+
+    context.shadowBlur = 0;
+    context.fillStyle = collector.isLit ? "#fff0bc" : "#82a2a3";
+    context.beginPath();
+    context.moveTo(0, -9);
+    context.lineTo(8, 0);
+    context.lineTo(0, 9);
+    context.lineTo(-8, 0);
+    context.closePath();
+    context.fill();
+
+    context.fillStyle = collector.isLit ? "#fff0bc" : "#c2c7c2";
+    context.font = "11px Consolas, monospace";
+    context.textAlign = "center";
+    context.fillText(String(index + 1), 0, collector.radius + 15);
+    context.restore();
+  });
+}
+
+function updateCollectorLighting(beamEnd) {
+  for (const collector of energyCollectors) {
+    collector.isLit = isBeamTouchingCollector(collector, beamEnd);
+  }
 }
 
 function updateGame(time) {
@@ -282,9 +394,12 @@ function updateGame(time) {
   player.x += (horizontal / directionLength) * player.speed * elapsed;
   player.y += (vertical / directionLength) * player.speed * elapsed;
   keepPlayerInBounds();
+  moveEnergyCollectors(elapsed);
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
-  drawSunlight();
+  const reflectedEnd = drawSunlight();
+  updateCollectorLighting(reflectedEnd);
+  drawEnergyCollectors();
   drawMirror();
   drawPlayer();
   requestAnimationFrame(updateGame);
