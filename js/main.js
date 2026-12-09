@@ -61,10 +61,34 @@ const batteries = [
   { level: 100 }
 ];
 
+const geysers = [
+  {
+    x: 0,
+    y: 0,
+    dangerRadius: 0,
+    phase: "idle",
+    timeLeft: 3.5,
+    warningDuration: 3,
+    eruptionDuration: 2.5,
+    cycleDuration: 14
+  },
+  {
+    x: 0,
+    y: 0,
+    dangerRadius: 0,
+    phase: "idle",
+    timeLeft: 8.5,
+    warningDuration: 3,
+    eruptionDuration: 2.5,
+    cycleDuration: 14
+  }
+];
+
 const dashDrainRate = 36;
 const batteryRechargeRate = 14;
 const dashSpeedMultiplier = 2.5;
 const lowBatteryThreshold = 25;
+const eruptionSlowdownMultiplier = 0.45;
 
 let canvasWidth = 0;
 let canvasHeight = 0;
@@ -94,6 +118,10 @@ function resizeCanvas() {
     energyCollectors[0].y = canvasHeight * 0.28;
     energyCollectors[1].x = canvasWidth * 0.36;
     energyCollectors[1].y = canvasHeight * 0.72;
+    geysers[0].x = canvasWidth * 0.26;
+    geysers[0].y = canvasHeight * 0.68;
+    geysers[1].x = canvasWidth * 0.69;
+    geysers[1].y = canvasHeight * 0.34;
   } else {
     player.x = (player.x / oldWidth) * canvasWidth;
     player.y = (player.y / oldHeight) * canvasHeight;
@@ -101,6 +129,14 @@ function resizeCanvas() {
       collector.x = (collector.x / oldWidth) * canvasWidth;
       collector.y = (collector.y / oldHeight) * canvasHeight;
     }
+    for (const geyser of geysers) {
+      geyser.x = (geyser.x / oldWidth) * canvasWidth;
+      geyser.y = (geyser.y / oldHeight) * canvasHeight;
+    }
+  }
+
+  for (const geyser of geysers) {
+    geyser.dangerRadius = Math.min(92, canvasWidth * 0.18, canvasHeight * 0.24);
   }
 
   keepPlayerInBounds();
@@ -381,6 +417,135 @@ function updateCollectorLighting(beamEnd) {
   }
 }
 
+function updateGeysers(elapsed) {
+  for (const geyser of geysers) {
+    geyser.timeLeft -= elapsed;
+    if (geyser.timeLeft > 0) continue;
+
+    if (geyser.phase === "idle") {
+      geyser.phase = "warning";
+      geyser.timeLeft = geyser.warningDuration;
+    } else if (geyser.phase === "warning") {
+      geyser.phase = "erupting";
+      geyser.timeLeft = geyser.eruptionDuration;
+    } else {
+      geyser.phase = "idle";
+      geyser.timeLeft =
+        geyser.cycleDuration - geyser.warningDuration - geyser.eruptionDuration;
+    }
+  }
+}
+
+function isPlayerInDangerZone() {
+  return geysers.some((geyser) => {
+    if (geyser.phase !== "erupting") return false;
+
+    const distance = Math.hypot(player.x - geyser.x, player.y - geyser.y);
+    return distance <= geyser.dangerRadius + player.radius;
+  });
+}
+
+function drawEruptionPlume(geyser, gameTime) {
+  const pulse = (Math.sin(gameTime * 12) + 1) / 2;
+  const plumeHeight = 48 + pulse * 22;
+  const plume = context.createLinearGradient(
+    geyser.x,
+    geyser.y,
+    geyser.x,
+    geyser.y - plumeHeight
+  );
+  plume.addColorStop(0, "rgba(255, 172, 79, 0.95)");
+  plume.addColorStop(1, "rgba(255, 235, 188, 0.18)");
+
+  context.fillStyle = plume;
+  context.beginPath();
+  context.moveTo(geyser.x - 15, geyser.y + 3);
+  context.quadraticCurveTo(
+    geyser.x - 5,
+    geyser.y - plumeHeight * 0.55,
+    geyser.x,
+    geyser.y - plumeHeight
+  );
+  context.quadraticCurveTo(
+    geyser.x + 5,
+    geyser.y - plumeHeight * 0.55,
+    geyser.x + 15,
+    geyser.y + 3
+  );
+  context.closePath();
+  context.fill();
+
+  for (let index = 0; index < 4; index++) {
+    const rise = (gameTime * 0.55 + index * 0.24) % 1;
+    const particleX = geyser.x + Math.sin(gameTime * 4 + index) * 10;
+    const particleY = geyser.y - rise * plumeHeight;
+    context.fillStyle = index % 2 === 0 ? "#fff0bc" : "#f3a65c";
+    context.beginPath();
+    context.arc(particleX, particleY, 2 + (index % 2), 0, Math.PI * 2);
+    context.fill();
+  }
+}
+
+function drawGeysers(gameTime) {
+  for (const geyser of geysers) {
+    context.save();
+
+    if (geyser.phase !== "idle") {
+      const pulse = (Math.sin(gameTime * 7) + 1) / 2;
+      context.beginPath();
+      context.arc(geyser.x, geyser.y, geyser.dangerRadius, 0, Math.PI * 2);
+
+      if (geyser.phase === "warning") {
+        context.fillStyle = `rgba(241, 174, 87, ${0.05 + pulse * 0.04})`;
+        context.strokeStyle = "#f3bd72";
+        context.setLineDash([8, 6]);
+      } else {
+        context.fillStyle = "rgba(218, 75, 45, 0.2)";
+        context.strokeStyle = "#ed7953";
+        context.setLineDash([]);
+      }
+
+      context.fill();
+      context.lineWidth = geyser.phase === "erupting" ? 3 : 2;
+      context.stroke();
+      context.setLineDash([]);
+    }
+
+    context.fillStyle = "#344348";
+    context.beginPath();
+    context.ellipse(geyser.x, geyser.y + 5, 28, 14, 0, 0, Math.PI * 2);
+    context.fill();
+
+    context.fillStyle = geyser.phase === "erupting" ? "#e68c52" : "#946c4c";
+    context.beginPath();
+    context.ellipse(geyser.x, geyser.y + 2, 17, 8, 0, 0, Math.PI * 2);
+    context.fill();
+
+    context.fillStyle = "#17282d";
+    context.beginPath();
+    context.ellipse(geyser.x, geyser.y + 2, 8, 4, 0, 0, Math.PI * 2);
+    context.fill();
+
+    if (geyser.phase === "erupting") {
+      drawEruptionPlume(geyser, gameTime);
+    }
+
+    if (geyser.phase !== "idle") {
+      context.shadowColor = geyser.phase === "warning" ? "#f3bd72" : "#ed7953";
+      context.shadowBlur = 8;
+      context.fillStyle = geyser.phase === "warning" ? "#ffe0a6" : "#ffad78";
+      context.font = "11px Consolas, monospace";
+      context.textAlign = "center";
+      const message = geyser.phase === "warning"
+        ? `ERUPTION IN ${Math.ceil(geyser.timeLeft)}s`
+        : "DANGER!";
+      context.fillText(message, geyser.x, geyser.y - geyser.dangerRadius - 8);
+    }
+
+    context.restore();
+  }
+}
+
 function updateBatteries(isDashing, elapsed) {
   for (const battery of batteries) {
     if (isDashing) {
@@ -443,6 +608,7 @@ function drawBatteryHud() {
 function updateGame(time) {
   const elapsed = previousFrameTime ? Math.min((time - previousFrameTime) / 1000, 0.05) : 0;
   previousFrameTime = time;
+  updateGeysers(elapsed);
 
   let horizontal = 0;
   let vertical = 0;
@@ -480,15 +646,19 @@ function updateGame(time) {
   mirror.angle = (mirror.angle + mirrorRotation * mirror.rotationSpeed * elapsed) % (Math.PI * 2);
 
   const movementSpeed = player.speed * (isDashing ? dashSpeedMultiplier : 1);
+  player.isInDanger = isPlayerInDangerZone();
+  const safeMovementSpeed = movementSpeed *
+    (player.isInDanger ? eruptionSlowdownMultiplier : 1);
   const movementX = isDashing && !hasMovementInput ? player.directionX : horizontal;
   const movementY = isDashing && !hasMovementInput ? player.directionY : vertical;
   const movementLength = Math.hypot(movementX, movementY) || 1;
-  player.x += (movementX / movementLength) * movementSpeed * elapsed;
-  player.y += (movementY / movementLength) * movementSpeed * elapsed;
+  player.x += (movementX / movementLength) * safeMovementSpeed * elapsed;
+  player.y += (movementY / movementLength) * safeMovementSpeed * elapsed;
   keepPlayerInBounds();
   moveEnergyCollectors(elapsed);
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
+  drawGeysers(time / 1000);
   const reflectedEnd = drawSunlight();
   updateCollectorLighting(reflectedEnd);
   drawEnergyCollectors();
