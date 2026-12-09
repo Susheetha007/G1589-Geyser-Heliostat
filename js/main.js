@@ -22,6 +22,13 @@ const player = {
   speed: 240
 };
 
+const mirror = {
+  x: 0,
+  y: 0,
+  angle: 0,
+  rotationSpeed: 1.6
+};
+
 let canvasWidth = 0;
 let canvasHeight = 0;
 let previousFrameTime = 0;
@@ -37,6 +44,8 @@ function resizeCanvas() {
   gameCanvas.width = Math.round(canvasWidth * pixelRatio);
   gameCanvas.height = Math.round(canvasHeight * pixelRatio);
   context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  mirror.x = canvasWidth * 0.75;
+  mirror.y = canvasHeight * 0.68;
 
   if (oldWidth === 0 || oldHeight === 0) {
     player.x = canvasWidth / 2;
@@ -92,6 +101,61 @@ function drawPlayer() {
   context.restore();
 }
 
+function drawMirror() {
+  context.save();
+
+  // The post and base stay upright while the mirror panel turns.
+  context.strokeStyle = "#9c876b";
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(mirror.x, mirror.y + 8);
+  context.lineTo(mirror.x, mirror.y + 38);
+  context.stroke();
+  context.fillStyle = "#6e6252";
+  context.fillRect(mirror.x - 20, mirror.y + 36, 40, 6);
+
+  context.translate(mirror.x, mirror.y);
+  context.rotate(mirror.angle);
+
+  context.fillStyle = "#f3d9a1";
+  context.fillRect(-46, -9, 92, 18);
+  context.fillStyle = "#82a2a3";
+  context.fillRect(-41, -5, 82, 10);
+  context.strokeStyle = "#d2e0d5";
+  context.lineWidth = 2;
+  context.beginPath();
+  context.moveTo(-35, -3);
+  context.lineTo(34, -3);
+  context.stroke();
+
+  // This arrow points out from the reflective face.
+  context.strokeStyle = "#f3cf86";
+  context.fillStyle = "#f3cf86";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(0, -13);
+  context.lineTo(0, -39);
+  context.stroke();
+  context.beginPath();
+  context.moveTo(-6, -34);
+  context.lineTo(0, -42);
+  context.lineTo(6, -34);
+  context.closePath();
+  context.fill();
+
+  context.restore();
+
+  const degrees = ((mirror.angle * 180 / Math.PI) % 360 + 360) % 360;
+  context.fillStyle = "#f3d9a1";
+  context.font = "12px Consolas, monospace";
+  context.textAlign = "right";
+  context.fillText(
+    `MIRROR ${Math.round(degrees)}° · Q / E`,
+    canvasWidth - 14,
+    24
+  );
+}
+
 function updateGame(time) {
   const elapsed = previousFrameTime ? Math.min((time - previousFrameTime) / 1000, 0.05) : 0;
   previousFrameTime = time;
@@ -104,12 +168,18 @@ function updateGame(time) {
   if (keysPressed.has("w") || keysPressed.has("arrowup")) vertical -= 1;
   if (keysPressed.has("s") || keysPressed.has("arrowdown")) vertical += 1;
 
+  let mirrorRotation = 0;
+  if (keysPressed.has("q")) mirrorRotation -= 1;
+  if (keysPressed.has("e")) mirrorRotation += 1;
+  mirror.angle = (mirror.angle + mirrorRotation * mirror.rotationSpeed * elapsed) % (Math.PI * 2);
+
   const directionLength = Math.hypot(horizontal, vertical) || 1;
   player.x += (horizontal / directionLength) * player.speed * elapsed;
   player.y += (vertical / directionLength) * player.speed * elapsed;
   keepPlayerInBounds();
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
+  drawMirror();
   drawPlayer();
   requestAnimationFrame(updateGame);
 }
@@ -119,7 +189,7 @@ document.addEventListener("keydown", (event) => {
 
   const key = event.key.toLowerCase();
   if (key.startsWith("arrow")) event.preventDefault();
-  if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+  if (["w", "a", "s", "d", "q", "e", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
     keysPressed.add(key);
   }
 });
