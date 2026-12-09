@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101b26">
+    <title>G1589: Geyser Heliostat</title>
+    <link rel="stylesheet" href="css/style.css">
+    <script src="js/main.js" defer></script>
+  </head>
+  <body>
+    <main class="title-screen">
+      <div class="sky-glow" aria-hidden="true"></div>
+      <div class="landscape" aria-hidden="true">
+        <div class="mountain mountain--back"></div>
+        <div class="mountain mountain--front"></div>
+        <div class="geyser">
+          <span class="geyser__steam geyser__steam--one"></span>
+          <span class="geyser__steam geyser__steam--two"></span>
+          <span class="geyser__pool"></span>
+        </div>
+        <div class="mirror">
+          <span class="mirror__panel"></span>
+          <span class="mirror__beam"></span>
+        </div>
+      </div>
+
+      <section class="intro" aria-labelledby="game-title">
+        <p class="eyebrow"><span class="status-dot"></span> A geothermal puzzle adventure</p>
+        <h1 id="game-title">G1589<span>Geyser Heliostat</span></h1>
+        <p class="tagline">Turn sunlight into the power that awakens the valley.</p>
+        <button class="start-button" id="start-button" type="button">
+          <span>Begin expedition</span>
+          <span class="start-button__arrow" aria-hidden="true">→</span>
+        </button>
+        <p class="start-note" id="start-note" aria-live="polite">
+          A new world is taking shape. Your first stop: the geyser valley.
+        </p>
+        <p class="controls-hint">Move <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span class="hint-divider">·</span> Turn mirror <kbd>Q</kbd><kbd>E</kbd></p>
+      </section>
+
+      <p class="version-mark">FIELD NOTES <span>01</span></p>
+    </main>
+  </body>
+</html>
