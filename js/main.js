@@ -19,7 +19,9 @@ const player = {
   x: 0,
   y: 0,
   radius: 16,
-  speed: 240
+  speed: 240,
+  directionX: 1,
+  directionY: 0
 };
 
 const mirror = {
@@ -54,9 +56,20 @@ const energyCollectors = [
   }
 ];
 
+const batteries = [
+  { level: 100 },
+  { level: 100 }
+];
+
+const dashDrainRate = 36;
+const batteryRechargeRate = 14;
+const dashSpeedMultiplier = 2.5;
+const lowBatteryThreshold = 25;
+
 let canvasWidth = 0;
 let canvasHeight = 0;
 let previousFrameTime = 0;
+let dashBlockedUntilRelease = false;
 
 function resizeCanvas() {
   const bounds = gameCanvas.getBoundingClientRect();
@@ -104,6 +117,11 @@ function keepPlayerInBounds() {
 function drawPlayer() {
   context.save();
   context.translate(player.x, player.y);
+
+  if (player.isDashing) {
+    context.shadowColor = "#f3cf86";
+    context.shadowBlur = 18;
+  }
 
   // Backpack
   context.fillStyle = "#b87953";
@@ -182,16 +200,6 @@ function drawMirror() {
   context.fill();
 
   context.restore();
-
-  const degrees = ((mirror.angle * 180 / Math.PI) % 360 + 360) % 360;
-  context.fillStyle = "#f3d9a1";
-  context.font = "12px Consolas, monospace";
-  context.textAlign = "right";
-  context.fillText(
-    `MIRROR ${Math.round(degrees)}° · Q / E`,
-    canvasWidth - 14,
-    24
-  );
 }
 
 function getReflectedDirection() {
@@ -373,6 +381,65 @@ function updateCollectorLighting(beamEnd) {
   }
 }
 
+function updateBatteries(isDashing, elapsed) {
+  for (const battery of batteries) {
+    if (isDashing) {
+      battery.level = Math.max(0, battery.level - dashDrainRate * elapsed);
+    } else {
+      battery.level = Math.min(100, battery.level + batteryRechargeRate * elapsed);
+    }
+  }
+}
+
+function drawBatteryHud() {
+  const panelWidth = Math.min(192, canvasWidth - 20);
+  const panelHeight = 82;
+  const panelX = canvasWidth - panelWidth - 10;
+  const panelY = 10;
+  const barX = panelX + 10;
+  const barWidth = panelWidth - 20;
+  const isLow = batteries.some((battery) => battery.level <= lowBatteryThreshold);
+
+  context.save();
+  context.fillStyle = "rgba(13, 24, 34, 0.92)";
+  context.strokeStyle = "rgba(232, 189, 133, 0.55)";
+  context.lineWidth = 1;
+  context.fillRect(panelX, panelY, panelWidth, panelHeight);
+  context.strokeRect(panelX, panelY, panelWidth, panelHeight);
+
+  const degrees = ((mirror.angle * 180 / Math.PI) % 360 + 360) % 360;
+  context.font = "10px Consolas, monospace";
+  context.textAlign = "left";
+  context.fillStyle = "#f3d9a1";
+  context.fillText(`MIRROR ${Math.round(degrees)}° · Q/E`, barX, panelY + 14);
+
+  batteries.forEach((battery, index) => {
+    const labelY = panelY + 31 + index * 18;
+    const barY = labelY + 3;
+    const barColor = battery.level <= lowBatteryThreshold ? "#e67e53" : "#e8bd85";
+
+    context.fillStyle = "#d1d0c8";
+    context.textAlign = "left";
+    context.fillText(`BATTERY ${index + 1}`, barX, labelY);
+    context.textAlign = "right";
+    context.fillText(`${Math.round(battery.level)}%`, barX + barWidth, labelY);
+
+    context.fillStyle = "#364a4e";
+    context.fillRect(barX, barY, barWidth, 6);
+    context.fillStyle = barColor;
+    context.fillRect(barX, barY, barWidth * (battery.level / 100), 6);
+  });
+
+  context.textAlign = "left";
+  context.fillStyle = isLow ? "#ff9b70" : "#9da9a7";
+  context.fillText(
+    isLow ? "LOW BATTERY" : "HOLD SHIFT TO DASH",
+    barX,
+    panelY + 77
+  );
+  context.restore();
+}
+
 function updateGame(time) {
   const elapsed = previousFrameTime ? Math.min((time - previousFrameTime) / 1000, 0.05) : 0;
   previousFrameTime = time;
@@ -385,14 +452,39 @@ function updateGame(time) {
   if (keysPressed.has("w") || keysPressed.has("arrowup")) vertical -= 1;
   if (keysPressed.has("s") || keysPressed.has("arrowdown")) vertical += 1;
 
+  const inputLength = Math.hypot(horizontal, vertical);
+  const hasMovementInput = inputLength > 0;
+
+  if (hasMovementInput) {
+    player.directionX = horizontal / inputLength;
+    player.directionY = vertical / inputLength;
+  }
+
+  const dashRequested = keysPressed.has("shift");
+  const energyNeededThisFrame = dashDrainRate * elapsed;
+  const hasDashEnergy = batteries.every(
+    (battery) => battery.level > 0 && battery.level >= energyNeededThisFrame
+  );
+
+  if (dashRequested && !hasDashEnergy) {
+    dashBlockedUntilRelease = true;
+  }
+
+  const isDashing = dashRequested && hasDashEnergy && !dashBlockedUntilRelease;
+  player.isDashing = isDashing;
+  updateBatteries(isDashing, elapsed);
+
   let mirrorRotation = 0;
   if (keysPressed.has("q")) mirrorRotation -= 1;
   if (keysPressed.has("e")) mirrorRotation += 1;
   mirror.angle = (mirror.angle + mirrorRotation * mirror.rotationSpeed * elapsed) % (Math.PI * 2);
 
-  const directionLength = Math.hypot(horizontal, vertical) || 1;
-  player.x += (horizontal / directionLength) * player.speed * elapsed;
-  player.y += (vertical / directionLength) * player.speed * elapsed;
+  const movementSpeed = player.speed * (isDashing ? dashSpeedMultiplier : 1);
+  const movementX = isDashing && !hasMovementInput ? player.directionX : horizontal;
+  const movementY = isDashing && !hasMovementInput ? player.directionY : vertical;
+  const movementLength = Math.hypot(movementX, movementY) || 1;
+  player.x += (movementX / movementLength) * movementSpeed * elapsed;
+  player.y += (movementY / movementLength) * movementSpeed * elapsed;
   keepPlayerInBounds();
   moveEnergyCollectors(elapsed);
 
@@ -402,6 +494,7 @@ function updateGame(time) {
   drawEnergyCollectors();
   drawMirror();
   drawPlayer();
+  drawBatteryHud();
   requestAnimationFrame(updateGame);
 }
 
@@ -410,17 +503,20 @@ document.addEventListener("keydown", (event) => {
 
   const key = event.key.toLowerCase();
   if (key.startsWith("arrow")) event.preventDefault();
-  if (["w", "a", "s", "d", "q", "e", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
+  if (["w", "a", "s", "d", "q", "e", "shift", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
     keysPressed.add(key);
   }
 });
 
 document.addEventListener("keyup", (event) => {
-  keysPressed.delete(event.key.toLowerCase());
+  const key = event.key.toLowerCase();
+  keysPressed.delete(key);
+  if (key === "shift") dashBlockedUntilRelease = false;
 });
 
 window.addEventListener("blur", () => {
   keysPressed.clear();
+  dashBlockedUntilRelease = false;
 });
 
 window.addEventListener("resize", () => {
