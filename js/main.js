@@ -299,11 +299,15 @@ function activateSound() {
     peakCompressor.connect(audioContext.destination);
   }
 
-  if (audioContext.state === "running") {
-    startMusic();
-  } else {
-    audioContext.resume().then(startMusic).catch(handleAudioUnavailable);
-  }
+  audioContext.resume().then(() => {
+    if (soundEnabled) {
+      startMusic();
+    } else {
+      stopMusic();
+      stopActiveVoices();
+      return audioContext.suspend();
+    }
+  }).catch(handleAudioUnavailable);
 }
 
 function toggleSound() {
@@ -319,6 +323,9 @@ function toggleSound() {
       masterGain.gain.setValueAtTime(0, now);
     }
     stopActiveVoices();
+    if (audioContext && audioContext.state !== "closed") {
+      audioContext.suspend().catch(handleAudioUnavailable);
+    }
   } else {
     if (masterGain && audioContext) {
       const now = audioContext.currentTime;
