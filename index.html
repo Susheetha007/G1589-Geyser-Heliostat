@@ -28,25 +28,42 @@
       <section class="intro" aria-labelledby="game-title">
         <p class="eyebrow"><span class="status-dot"></span> A geothermal puzzle adventure</p>
         <h1 id="game-title">G1589<span>Geyser Heliostat</span></h1>
-        <p class="tagline">Turn sunlight into the power that awakens the valley.</p>
+        <p class="tagline">A quiet first expedition. Learn the valley, guide the light, and power your dash.</p>
         <button class="start-button" id="start-button" type="button">
-          <span>Begin expedition</span>
+          <span>Play Level 1</span>
           <span class="start-button__arrow" aria-hidden="true">→</span>
         </button>
         <p class="start-note" id="start-note" aria-live="polite">
-          A new world is taking shape. Your first stop: the geyser valley.
+          Guided Starter Stage · No dangerous eruptions
         </p>
         <p class="controls-hint">Move <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd><span class="hint-divider">·</span> Turn mirror <kbd>Q</kbd><kbd>E</kbd><span class="hint-divider">·</span> Dash <kbd>Shift</kbd></p>
       </section>
 
       <section class="game-area" id="game-area" aria-label="Geyser valley">
+        <div class="level-hud" id="level-hud" aria-live="polite">
+          <div class="level-hud__heading">
+            <p class="level-label">LEVEL 1 <span>GUIDED STARTER</span></p>
+            <p class="objective-progress" id="objective-progress">Objective 1 of 4</p>
+          </div>
+          <p class="objective-instruction" id="objective-instruction">Move around the valley with WASD or the arrow keys.</p>
+          <p class="objective-checklist" id="objective-checklist">Move · Turn mirror · Guide sunlight · Dash</p>
+        </div>
         <canvas
           class="game-canvas"
           id="game-canvas"
           width="900"
           height="500"
-          aria-label="Use W, A, S, D or the arrow keys to move the explorer. Avoid the geysers' warning and eruption danger zones. Press Shift to dash in the last movement direction, or hold Shift while moving to dash that way. Both batteries power the dash and recharge when you are not dashing. Use Q and E to rotate the mirror and direct sunlight onto the moving energy collectors."
+          aria-label="Level 1: use W, A, S, D or the arrow keys to move, Q and E to turn the mirror, and Shift to dash. Guide the reflected sunlight onto both moving energy collectors. Geyser eruptions are disabled in this starter stage."
         ></canvas>
+        <div class="level-complete" id="level-complete" role="dialog" aria-modal="true" aria-labelledby="complete-title" hidden>
+          <p class="level-label">EXPEDITION COMPLETE</p>
+          <h2 id="complete-title">A bright beginning.</h2>
+          <p>You explored the valley, guided sunlight to both collectors, and powered your dash with both batteries.</p>
+          <button class="start-button" id="replay-button" type="button">
+            <span>Play Level 1 again</span>
+            <span class="start-button__arrow" aria-hidden="true">↻</span>
+          </button>
+        </div>
       </section>
 
       <p class="version-mark">FIELD NOTES <span>01</span></p>

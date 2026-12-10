@@ -2,17 +2,15 @@ const startButton = document.querySelector("#start-button");
 const startNote = document.querySelector("#start-note");
 const titleScreen = document.querySelector(".title-screen");
 const gameCanvas = document.querySelector("#game-canvas");
+const objectiveProgress = document.querySelector("#objective-progress");
+const objectiveInstruction = document.querySelector("#objective-instruction");
+const objectiveChecklist = document.querySelector("#objective-checklist");
+const levelComplete = document.querySelector("#level-complete");
+const replayButton = document.querySelector("#replay-button");
 const context = gameCanvas.getContext("2d");
 
-startButton.addEventListener("click", () => {
-  startNote.textContent =
-    "Expedition briefing ready. Next, we’ll build the playable geyser valley.";
-  startButton.querySelector("span:first-child").textContent = "Briefing received";
-  startButton.disabled = true;
-  titleScreen.classList.add("is-playing");
-  resizeCanvas();
-  requestAnimationFrame(updateGame);
-});
+startButton.addEventListener("click", startLevel);
+replayButton.addEventListener("click", startLevel);
 
 const keysPressed = new Set();
 const player = {
@@ -89,11 +87,99 @@ const batteryRechargeRate = 14;
 const dashSpeedMultiplier = 2.5;
 const lowBatteryThreshold = 25;
 const eruptionSlowdownMultiplier = 0.45;
+const geyserHazardsEnabled = false;
+const objectiveNames = ["Move", "Turn mirror", "Guide sunlight", "Dash"];
+const objectiveInstructions = [
+  "Explore the valley: move at least a little with WASD or the arrow keys.",
+  "Turn the mirror with Q and E to change the sunlight's direction.",
+  "Guide the reflected beam onto both moving energy collectors, one at a time.",
+  "Hold Shift to dash. Both batteries power your dash and recharge when you release it."
+];
 
 let canvasWidth = 0;
 let canvasHeight = 0;
 let previousFrameTime = 0;
 let dashBlockedUntilRelease = false;
+let totalMovementDistance = 0;
+let objectiveStage = 0;
+let mirrorWasRotated = false;
+let dashWasUsed = false;
+let gameCompleted = false;
+const activatedCollectors = new Set();
+
+function updateObjectiveUi() {
+  if (objectiveStage >= objectiveNames.length) {
+    objectiveProgress.textContent = "All objectives complete";
+    objectiveInstruction.textContent = "You have powered the valley. Well done!";
+  } else {
+    objectiveProgress.textContent = `Objective ${objectiveStage + 1} of 4`;
+    objectiveInstruction.textContent = objectiveStage === 2
+      ? `Turn with Q/E until both moving collectors glow (${activatedCollectors.size}/2).`
+      : objectiveInstructions[objectiveStage];
+  }
+  objectiveChecklist.textContent = objectiveNames
+    .map((name, index) => `${index < objectiveStage ? "✓ " : ""}${name}`)
+    .join(" · ");
+}
+
+function advanceObjectives() {
+  const completed = [
+    totalMovementDistance >= 110,
+    mirrorWasRotated,
+    activatedCollectors.size === energyCollectors.length,
+    dashWasUsed
+  ];
+
+  const previousStage = objectiveStage;
+  while (objectiveStage < completed.length && completed[objectiveStage]) {
+    objectiveStage += 1;
+  }
+  if (objectiveStage !== previousStage) updateObjectiveUi();
+
+  if (objectiveStage === completed.length && !gameCompleted) {
+    gameCompleted = true;
+    levelComplete.hidden = false;
+    replayButton.focus();
+  }
+}
+
+function startLevel() {
+  startNote.textContent = "Level 1 is ready. Follow each objective above the valley.";
+  startButton.querySelector("span:first-child").textContent = "Level 1 in progress";
+  startButton.disabled = true;
+  titleScreen.classList.add("is-playing");
+  levelComplete.hidden = true;
+  totalMovementDistance = 0;
+  objectiveStage = 0;
+  mirrorWasRotated = false;
+  dashWasUsed = false;
+  gameCompleted = false;
+  activatedCollectors.clear();
+  batteries.forEach((battery) => {
+    battery.level = 100;
+  });
+  energyCollectors.forEach((collector) => {
+    collector.isLit = false;
+  });
+  mirror.angle = 0;
+  player.directionX = 1;
+  player.directionY = 0;
+  keysPressed.clear();
+  previousFrameTime = 0;
+  updateObjectiveUi();
+  resizeCanvas();
+  player.x = canvasWidth / 2;
+  player.y = canvasHeight / 2;
+  energyCollectors[0].x = canvasWidth * 0.34;
+  energyCollectors[0].y = canvasHeight * 0.28;
+  energyCollectors[0].speedX = 48;
+  energyCollectors[0].speedY = 32;
+  energyCollectors[1].x = canvasWidth * 0.36;
+  energyCollectors[1].y = canvasHeight * 0.72;
+  energyCollectors[1].speedX = -39;
+  energyCollectors[1].speedY = 43;
+  requestAnimationFrame(updateGame);
+}
 
 function resizeCanvas() {
   const bounds = gameCanvas.getBoundingClientRect();
@@ -142,6 +228,49 @@ function resizeCanvas() {
   keepPlayerInBounds();
   for (const collector of energyCollectors) {
     keepCollectorInBounds(collector);
+  }
+}
+
+function drawEnvironment() {
+  const sky = context.createLinearGradient(0, 0, 0, canvasHeight);
+  sky.addColorStop(0, "#607d7c");
+  sky.addColorStop(0.55, "#a2a58b");
+  sky.addColorStop(1, "#586c5d");
+  context.fillStyle = sky;
+  context.fillRect(0, 0, canvasWidth, canvasHeight);
+
+  context.fillStyle = "rgba(255, 225, 169, 0.14)";
+  context.beginPath();
+  context.arc(canvasWidth * 0.82, canvasHeight * 0.16, canvasHeight * 0.12, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#63786d";
+  context.beginPath();
+  context.moveTo(0, canvasHeight * 0.43);
+  context.quadraticCurveTo(canvasWidth * 0.18, canvasHeight * 0.23, canvasWidth * 0.38, canvasHeight * 0.45);
+  context.quadraticCurveTo(canvasWidth * 0.67, canvasHeight * 0.18, canvasWidth, canvasHeight * 0.4);
+  context.lineTo(canvasWidth, canvasHeight);
+  context.lineTo(0, canvasHeight);
+  context.closePath();
+  context.fill();
+
+  const valley = context.createLinearGradient(0, canvasHeight * 0.4, 0, canvasHeight);
+  valley.addColorStop(0, "#77866c");
+  valley.addColorStop(1, "#354f49");
+  context.fillStyle = valley;
+  context.fillRect(0, canvasHeight * 0.45, canvasWidth, canvasHeight * 0.55);
+
+  context.strokeStyle = "rgba(210, 218, 172, 0.18)";
+  context.lineWidth = 2;
+  for (let index = 0; index < 9; index++) {
+    const x = canvasWidth * (0.08 + index * 0.105);
+    const y = canvasHeight * (0.5 + (index % 3) * 0.15);
+    context.beginPath();
+    context.moveTo(x, y + 8);
+    context.lineTo(x - 5, y);
+    context.lineTo(x, y - 10);
+    context.lineTo(x + 5, y);
+    context.stroke();
   }
 }
 
@@ -412,8 +541,13 @@ function drawEnergyCollectors() {
 }
 
 function updateCollectorLighting(beamEnd) {
-  for (const collector of energyCollectors) {
+  const previousCount = activatedCollectors.size;
+  energyCollectors.forEach((collector, index) => {
     collector.isLit = isBeamTouchingCollector(collector, beamEnd);
+    if (collector.isLit) activatedCollectors.add(index);
+  });
+  if (objectiveStage === 2 && activatedCollectors.size !== previousCount) {
+    updateObjectiveUi();
   }
 }
 
@@ -437,6 +571,7 @@ function updateGeysers(elapsed) {
 }
 
 function isPlayerInDangerZone() {
+  if (!geyserHazardsEnabled) return false;
   return geysers.some((geyser) => {
     if (geyser.phase !== "erupting") return false;
 
@@ -606,9 +741,10 @@ function drawBatteryHud() {
 }
 
 function updateGame(time) {
+  if (gameCompleted) return;
   const elapsed = previousFrameTime ? Math.min((time - previousFrameTime) / 1000, 0.05) : 0;
   previousFrameTime = time;
-  updateGeysers(elapsed);
+  if (geyserHazardsEnabled) updateGeysers(elapsed);
 
   let horizontal = 0;
   let vertical = 0;
@@ -643,6 +779,7 @@ function updateGame(time) {
   let mirrorRotation = 0;
   if (keysPressed.has("q")) mirrorRotation -= 1;
   if (keysPressed.has("e")) mirrorRotation += 1;
+  if (mirrorRotation !== 0) mirrorWasRotated = true;
   mirror.angle = (mirror.angle + mirrorRotation * mirror.rotationSpeed * elapsed) % (Math.PI * 2);
 
   const movementSpeed = player.speed * (isDashing ? dashSpeedMultiplier : 1);
@@ -652,12 +789,17 @@ function updateGame(time) {
   const movementX = isDashing && !hasMovementInput ? player.directionX : horizontal;
   const movementY = isDashing && !hasMovementInput ? player.directionY : vertical;
   const movementLength = Math.hypot(movementX, movementY) || 1;
-  player.x += (movementX / movementLength) * safeMovementSpeed * elapsed;
-  player.y += (movementY / movementLength) * safeMovementSpeed * elapsed;
+  const stepX = (movementX / movementLength) * safeMovementSpeed * elapsed;
+  const stepY = (movementY / movementLength) * safeMovementSpeed * elapsed;
+  player.x += stepX;
+  player.y += stepY;
+  if (hasMovementInput) totalMovementDistance += Math.hypot(stepX, stepY);
+  if (isDashing) dashWasUsed = true;
   keepPlayerInBounds();
   moveEnergyCollectors(elapsed);
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
+  drawEnvironment();
   drawGeysers(time / 1000);
   const reflectedEnd = drawSunlight();
   updateCollectorLighting(reflectedEnd);
@@ -665,11 +807,13 @@ function updateGame(time) {
   drawMirror();
   drawPlayer();
   drawBatteryHud();
+  advanceObjectives();
+  if (gameCompleted) return;
   requestAnimationFrame(updateGame);
 }
 
 document.addEventListener("keydown", (event) => {
-  if (!titleScreen.classList.contains("is-playing")) return;
+  if (!titleScreen.classList.contains("is-playing") || gameCompleted) return;
 
   const key = event.key.toLowerCase();
   if (key.startsWith("arrow")) event.preventDefault();
