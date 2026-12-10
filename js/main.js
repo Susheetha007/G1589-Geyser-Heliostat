@@ -195,6 +195,8 @@ let soundEnabled = true;
 let audioUnavailable = false;
 let audioContext = null;
 let masterGain = null;
+let musicGain = null;
+let effectsGain = null;
 let peakCompressor = null;
 let musicTimer = null;
 let musicStep = 0;
@@ -247,10 +249,12 @@ function handleAudioUnavailable() {
   updateSoundToggleButtons();
 }
 
-function playTone(startFrequency, endFrequency, duration, volume, waveform, delay) {
+function playTone(startFrequency, endFrequency, duration, volume, waveform, delay, bus = "effects") {
   if (gamePaused || !soundEnabled || !audioContext || !masterGain || audioContext.state !== "running") return;
 
   const startTime = audioContext.currentTime + (delay || 0);
+  const destinationGain = bus === "music" ? musicGain : effectsGain;
+  if (!destinationGain) return;
   const oscillator = audioContext.createOscillator();
   const gain = audioContext.createGain();
   const voice = { oscillator, gain };
@@ -261,7 +265,7 @@ function playTone(startFrequency, endFrequency, duration, volume, waveform, dela
   gain.gain.linearRampToValueAtTime(volume, startTime + 0.035);
   gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
   oscillator.connect(gain);
-  gain.connect(masterGain);
+  gain.connect(destinationGain);
   oscillator.onended = () => {
     activeVoices.delete(voice);
     oscillator.disconnect();
@@ -278,8 +282,8 @@ function playAmbientMusicStep() {
   const levelTwoNotes = [146.83, 174.61, 220, 246.94, 220, 174.61, 130.81, 146.83];
   const notes = currentLevel === 2 ? levelTwoNotes : levelOneNotes;
   const frequency = notes[musicStep % notes.length];
-  playTone(frequency, frequency * 0.99, 1.05, 0.24, "sine", 0);
-  playTone(frequency * 1.5, frequency * 1.48, 0.9, 0.08, "sine", 0.1);
+  playTone(frequency, frequency * 0.99, 1.05, 0.24, "sine", 0, "music");
+  playTone(frequency * 1.5, frequency * 1.48, 0.9, 0.08, "sine", 0.1, "music");
   musicStep += 1;
 }
 
@@ -291,7 +295,12 @@ function startMusic() {
 }
 
 function activateSound() {
-  if (gamePaused || !soundEnabled || audioUnavailable) return;
+  if (
+    gamePaused ||
+    !soundEnabled ||
+    audioUnavailable ||
+    !titleScreen.classList.contains("is-playing")
+  ) return;
 
   if (!audioContext) {
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
@@ -303,18 +312,24 @@ function activateSound() {
     audioContext = new AudioContextConstructor();
     masterGain = audioContext.createGain();
     masterGain.gain.value = 0.55;
+    musicGain = audioContext.createGain();
+    musicGain.gain.value = 0.72;
+    effectsGain = audioContext.createGain();
+    effectsGain.gain.value = 0.85;
     peakCompressor = audioContext.createDynamicsCompressor();
-    peakCompressor.threshold.value = -6;
-    peakCompressor.knee.value = 3;
+    peakCompressor.threshold.value = -9;
+    peakCompressor.knee.value = 6;
     peakCompressor.ratio.value = 12;
     peakCompressor.attack.value = 0.003;
     peakCompressor.release.value = 0.15;
+    musicGain.connect(masterGain);
+    effectsGain.connect(masterGain);
     masterGain.connect(peakCompressor);
     peakCompressor.connect(audioContext.destination);
   }
 
   audioContext.resume().then(() => {
-    if (soundEnabled && !gamePaused) {
+    if (soundEnabled && !gamePaused && titleScreen.classList.contains("is-playing")) {
       startMusic();
     } else {
       stopMusic();
@@ -684,6 +699,11 @@ function returnToLevelSelect() {
   pauseOverlay.hidden = true;
   if (gameFrameRequest !== null) cancelAnimationFrame(gameFrameRequest);
   gameFrameRequest = null;
+  stopMusic();
+  stopActiveVoices();
+  if (audioContext && audioContext.state !== "closed") {
+    audioContext.suspend().catch(handleAudioUnavailable);
+  }
   keysPressed.clear();
   levelComplete.hidden = true;
   gameArea.classList.remove("is-large");
