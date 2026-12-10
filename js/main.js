@@ -569,6 +569,14 @@ function startLevel(level) {
   gameFrameRequest = null;
   gamePaused = false;
   pauseOverlay.hidden = true;
+  stopMusic();
+  stopActiveVoices();
+  footstepCountdown = 0;
+  lastCollectorSoundAt = -Infinity;
+  lastMirrorSoundAt = -Infinity;
+  lastDashSoundAt = -Infinity;
+  lastGeyserWarningSoundAt = -Infinity;
+  lastGeyserEruptionSoundAt = -Infinity;
   currentLevel = level;
   const isAdvanced = currentLevel === 2;
   startNote.textContent = `Level ${currentLevel} is ready. Follow each objective above the valley.`;
@@ -602,6 +610,7 @@ function startLevel(level) {
   player.directionX = 1;
   player.directionY = 0;
   player.isDashing = false;
+  player.isInDanger = false;
   dashBlockedUntilRelease = false;
   keysPressed.clear();
   previousFrameTime = 0;
@@ -1307,9 +1316,16 @@ function updateGame(time) {
 }
 
 document.addEventListener("keydown", (event) => {
-  if (!titleScreen.classList.contains("is-playing") || gameCompleted) return;
+  if (!titleScreen.classList.contains("is-playing")) return;
 
   const key = event.key.toLowerCase();
+  if (key === "r") {
+    event.preventDefault();
+    if (!event.repeat) startLevel(currentLevel);
+    return;
+  }
+  if (gameCompleted) return;
+
   if (key === "p") {
     event.preventDefault();
     if (!event.repeat) togglePause();
