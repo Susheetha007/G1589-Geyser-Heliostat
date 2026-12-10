@@ -6,6 +6,7 @@ const objectiveProgress = document.querySelector("#objective-progress");
 const objectiveInstruction = document.querySelector("#objective-instruction");
 const objectiveChecklist = document.querySelector("#objective-checklist");
 const levelComplete = document.querySelector("#level-complete");
+const pauseOverlay = document.querySelector("#pause-overlay");
 const replayButton = document.querySelector("#replay-button");
 const levelSelectButton = document.querySelector("#level-select-button");
 const levelTwoButton = document.querySelector("#start-level-2-button");
@@ -176,6 +177,8 @@ let mirrorWasRotated = false;
 let dashWasUsed = false;
 let dashedThroughGeyser = false;
 let gameCompleted = false;
+let gamePaused = false;
+let gameFrameRequest = null;
 const activatedCollectors = new Set();
 let soundEnabled = true;
 let audioUnavailable = false;
@@ -234,7 +237,7 @@ function handleAudioUnavailable() {
 }
 
 function playTone(startFrequency, endFrequency, duration, volume, waveform, delay) {
-  if (!soundEnabled || !audioContext || !masterGain || audioContext.state !== "running") return;
+  if (gamePaused || !soundEnabled || !audioContext || !masterGain || audioContext.state !== "running") return;
 
   const startTime = audioContext.currentTime + (delay || 0);
   const oscillator = audioContext.createOscillator();
@@ -259,7 +262,7 @@ function playTone(startFrequency, endFrequency, duration, volume, waveform, dela
 }
 
 function playAmbientMusicStep() {
-  if (!soundEnabled) return;
+  if (gamePaused || !soundEnabled) return;
   const levelOneNotes = [196, 220, 261.63, 293.66, 261.63, 220, 174.61, 196];
   const levelTwoNotes = [146.83, 174.61, 220, 246.94, 220, 174.61, 130.81, 146.83];
   const notes = currentLevel === 2 ? levelTwoNotes : levelOneNotes;
@@ -270,14 +273,14 @@ function playAmbientMusicStep() {
 }
 
 function startMusic() {
-  if (!soundEnabled || musicTimer !== null) return;
+  if (gamePaused || !soundEnabled || musicTimer !== null) return;
   musicStep = 0;
   playAmbientMusicStep();
   musicTimer = window.setInterval(playAmbientMusicStep, 1450);
 }
 
 function activateSound() {
-  if (!soundEnabled || audioUnavailable) return;
+  if (gamePaused || !soundEnabled || audioUnavailable) return;
 
   if (!audioContext) {
     const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
@@ -300,7 +303,7 @@ function activateSound() {
   }
 
   audioContext.resume().then(() => {
-    if (soundEnabled) {
+    if (soundEnabled && !gamePaused) {
       startMusic();
     } else {
       stopMusic();
@@ -334,6 +337,47 @@ function toggleSound() {
       masterGain.gain.setValueAtTime(0.55, now);
     }
     activateSound();
+  }
+}
+
+function pauseGame() {
+  if (gamePaused || gameCompleted) return;
+
+  gamePaused = true;
+  dashBlockedUntilRelease = keysPressed.has("shift");
+  keysPressed.clear();
+  player.isDashing = false;
+  footstepCountdown = 0;
+  previousFrameTime = 0;
+  pauseOverlay.hidden = false;
+
+  if (gameFrameRequest !== null) {
+    cancelAnimationFrame(gameFrameRequest);
+    gameFrameRequest = null;
+  }
+
+  stopMusic();
+  stopActiveVoices();
+  if (audioContext && audioContext.state !== "closed") {
+    audioContext.suspend().catch(handleAudioUnavailable);
+  }
+}
+
+function resumeGame() {
+  if (!gamePaused || gameCompleted) return;
+
+  gamePaused = false;
+  pauseOverlay.hidden = true;
+  previousFrameTime = 0;
+  if (soundEnabled) activateSound();
+  gameFrameRequest = requestAnimationFrame(updateGame);
+}
+
+function togglePause() {
+  if (gamePaused) {
+    resumeGame();
+  } else {
+    pauseGame();
   }
 }
 
@@ -521,6 +565,10 @@ function advanceObjectives() {
 }
 
 function startLevel(level) {
+  if (gameFrameRequest !== null) cancelAnimationFrame(gameFrameRequest);
+  gameFrameRequest = null;
+  gamePaused = false;
+  pauseOverlay.hidden = true;
   currentLevel = level;
   const isAdvanced = currentLevel === 2;
   startNote.textContent = `Level ${currentLevel} is ready. Follow each objective above the valley.`;
@@ -554,17 +602,22 @@ function startLevel(level) {
   player.directionX = 1;
   player.directionY = 0;
   player.isDashing = false;
+  dashBlockedUntilRelease = false;
   keysPressed.clear();
   previousFrameTime = 0;
   updateObjectiveUi();
   resizeCanvas();
   setLevelPositions();
   activateSound();
-  requestAnimationFrame(updateGame);
+  gameFrameRequest = requestAnimationFrame(updateGame);
 }
 
 function returnToLevelSelect() {
   gameCompleted = true;
+  gamePaused = false;
+  pauseOverlay.hidden = true;
+  if (gameFrameRequest !== null) cancelAnimationFrame(gameFrameRequest);
+  gameFrameRequest = null;
   keysPressed.clear();
   levelComplete.hidden = true;
   gameArea.classList.remove("is-large");
@@ -1167,7 +1220,8 @@ function drawBatteryHud() {
 }
 
 function updateGame(time) {
-  if (gameCompleted) return;
+  gameFrameRequest = null;
+  if (gameCompleted || gamePaused) return;
   const elapsed = previousFrameTime ? Math.min((time - previousFrameTime) / 1000, 0.05) : 0;
   previousFrameTime = time;
   if (currentLevel === 2) updateGeysers(elapsed);
@@ -1248,14 +1302,21 @@ function updateGame(time) {
   drawPlayer();
   drawBatteryHud();
   advanceObjectives();
-  if (gameCompleted) return;
-  requestAnimationFrame(updateGame);
+  if (gameCompleted || gamePaused) return;
+  gameFrameRequest = requestAnimationFrame(updateGame);
 }
 
 document.addEventListener("keydown", (event) => {
   if (!titleScreen.classList.contains("is-playing") || gameCompleted) return;
 
   const key = event.key.toLowerCase();
+  if (key === "p") {
+    event.preventDefault();
+    if (!event.repeat) togglePause();
+    return;
+  }
+  if (gamePaused) return;
+
   if (key.startsWith("arrow")) event.preventDefault();
   if (["w", "a", "s", "d", "q", "e", "shift", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
     keysPressed.add(key);
