@@ -459,11 +459,22 @@ h1 span {
 
 .controls-hint {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px 14px;
+  max-width: 720px;
+  margin: 0 auto;
   color: #9da9a7;
   font-size: 0.7rem;
+  line-height: 1.9;
+}
+
+.control-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 kbd {
@@ -474,10 +485,6 @@ kbd {
   color: #e3dfd4;
   font-family: "DM Mono", Consolas, monospace;
   font-size: 0.65rem;
-}
-
-.hint-divider {
-  margin: 0 5px;
 }
 
 .version-mark {
