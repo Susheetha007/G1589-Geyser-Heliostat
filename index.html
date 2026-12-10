@@ -46,7 +46,7 @@
         <p class="controls-hint">
           <span class="control-hint"><kbd>WASD</kbd> / <kbd>Arrow Keys</kbd> – Move</span>
           <span class="control-hint"><kbd>Q</kbd> / <kbd>E</kbd> – Rotate Mirror</span>
-          <span class="control-hint"><kbd>Shift</kbd> – Dash</span>
+          <span class="control-hint"><kbd>Shift</kbd> (hold) – Dash</span>
           <span class="control-hint"><kbd>P</kbd> – Pause / Resume</span>
           <span class="control-hint"><kbd>R</kbd> – Restart Current Level</span>
         </p>
@@ -59,7 +59,7 @@
             <p class="objective-progress" id="objective-progress">Objective 1 of 4</p>
             <button class="sound-toggle" type="button" aria-pressed="true">Sound: ON</button>
           </div>
-          <p class="objective-instruction" id="objective-instruction">Move around the valley with WASD or the arrow keys.</p>
+          <p class="objective-instruction" id="objective-instruction">Use WASD or the arrow keys to move around the valley. Move a short distance to complete this step.</p>
           <p class="objective-checklist" id="objective-checklist">Move · Turn mirror · Guide sunlight · Dash</p>
         </div>
         <canvas
@@ -67,7 +67,7 @@
           id="game-canvas"
           width="900"
           height="500"
-          aria-label="Use W, A, S, D or the arrow keys to move, Q and E to turn the mirror, and Shift to dash. Guide reflected sunlight onto moving energy collectors."
+          aria-label="Use W, A, S, D or the arrow keys to move, Q and E to turn the mirror, and hold Shift to dash. Guide reflected sunlight onto moving energy collectors."
         ></canvas>
         <div class="pause-overlay" id="pause-overlay" role="status" aria-live="polite" hidden>
           <p class="level-label">GAME PAUSED</p>

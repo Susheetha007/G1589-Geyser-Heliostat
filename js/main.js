@@ -149,9 +149,9 @@ const levelObjectives = {
     movementDistance: 110,
     collectorCount: 2,
     instructions: [
-      "Explore the valley: move at least a little with WASD or the arrow keys.",
-      "Turn the mirror with Q and E to change the sunlight's direction.",
-      "Turn with Q/E until both moving collectors glow (0/2).",
+      "Use WASD or the arrow keys to move around the valley. Move a short distance to complete this step.",
+      "Press Q or E to turn the mirror and change the reflected beam's direction.",
+      "Aim the reflected beam at both moving collectors. Each must glow at least once",
       "Hold Shift to dash. Both batteries power your dash and recharge when you release it."
     ]
   },
@@ -161,10 +161,10 @@ const levelObjectives = {
     movementDistance: 260,
     collectorCount: 4,
     instructions: [
-      "Cross the wider basin with WASD or the arrow keys. Watch the vent warning rings.",
-      "Turn the mirror with Q and E to sweep sunlight across the basin.",
-      "Light all four faster-moving collectors. Turn with Q/E until each one glows (0/4).",
-      "When a vent erupts, dash through its marked danger ring with Shift."
+      "Cross the basin with WASD or the arrow keys. Watch the geysers: warning rings appear before they erupt.",
+      "Press Q or E to turn the mirror and sweep the reflected beam across the basin.",
+      "Aim the reflected beam at all four faster-moving collectors. Each must glow at least once",
+      "When a geyser erupts and its danger ring is active, hold Shift to dash through the ring."
     ]
   }
 };
@@ -569,7 +569,7 @@ function updateObjectiveUi() {
   } else {
     objectiveProgress.textContent = `Objective ${objectiveStage + 1} of ${objectives.length}`;
     objectiveInstruction.textContent = objectiveStage === 2
-      ? `Turn with Q/E until every moving collector glows (${activatedCollectors.size}/${levelObjectives[currentLevel].collectorCount}).`
+      ? `${levelObjectives[currentLevel].instructions[objectiveStage]} (${activatedCollectors.size}/${levelObjectives[currentLevel].collectorCount} lit).`
       : levelObjectives[currentLevel].instructions[objectiveStage];
   }
   objectiveChecklist.textContent = objectives
@@ -632,7 +632,7 @@ function startLevel(level) {
   levelNumber.textContent = `LEVEL ${currentLevel} · ${levelObjectives[currentLevel].name}`;
   gameCanvas.setAttribute(
     "aria-label",
-    `Level ${currentLevel}: use W, A, S, D or the arrow keys to move, Q and E to turn the mirror, and Shift to dash. Guide reflected sunlight onto ${levelObjectives[currentLevel].collectorCount} moving energy collectors.${isAdvanced ? " Avoid the active geyser eruption rings." : " Geyser eruptions are disabled in this starter stage."}`
+    `Level ${currentLevel}: use W, A, S, D or the arrow keys to move, Q and E to turn the mirror, and hold Shift to dash. Guide reflected sunlight onto ${levelObjectives[currentLevel].collectorCount} moving energy collectors.${isAdvanced ? " Avoid the active geyser eruption rings." : " Geyser eruptions are disabled in this starter stage."}`
   );
   levelComplete.hidden = true;
   totalMovementDistance = 0;
