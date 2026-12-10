@@ -71,10 +71,11 @@ button {
 
 .level-hud {
   margin-bottom: 12px;
-  padding: 14px 18px;
-  border: 1px solid rgba(232, 189, 133, 0.3);
-  border-radius: 4px;
-  background: rgba(13, 24, 34, 0.88);
+  padding: 16px 20px;
+  border: 1px solid rgba(232, 189, 133, 0.52);
+  border-radius: 6px;
+  background: rgba(9, 17, 25, 0.96);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
 }
 
 .level-hud__heading {
@@ -82,7 +83,7 @@ button {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 16px;
 }
 
 .level-label,
@@ -96,25 +97,39 @@ button {
 }
 
 .level-label {
-  color: #e8bd85;
+  color: #ffd18e;
+  font-size: 0.8rem;
+  font-weight: 700;
 }
 
 .objective-progress {
-  color: #a9b5b1;
+  padding: 6px 10px;
+  border: 1px solid rgba(166, 208, 184, 0.4);
+  border-radius: 999px;
+  background: rgba(74, 108, 95, 0.28);
+  color: #e7f4e9;
+  font-size: 0.72rem;
+  font-weight: 700;
   white-space: nowrap;
 }
 
 .objective-instruction {
-  margin: 9px 0 5px;
+  margin: 12px 0 9px;
   color: #f6f3eb;
-  font-size: 0.9rem;
-  line-height: 1.5;
+  font-size: 0.98rem;
+  line-height: 1.55;
 }
 
 .objective-checklist {
-  color: #9da9a7;
-  font-size: 0.62rem;
-  letter-spacing: 0.04em;
+  padding: 8px 10px;
+  border-left: 2px solid #e8bd85;
+  background: rgba(255, 255, 255, 0.04);
+  color: #dce5df;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
 }
 
 .sound-toggle {
@@ -531,15 +546,17 @@ kbd {
   }
 
   .level-hud {
-    padding: 12px;
+    padding: 12px 14px;
   }
 
   .objective-instruction {
-    font-size: 0.82rem;
+    font-size: 0.88rem;
   }
 
   .objective-checklist {
-    line-height: 1.6;
+    padding: 7px 8px;
+    font-size: 0.68rem;
+    line-height: 1.7;
   }
 }
 

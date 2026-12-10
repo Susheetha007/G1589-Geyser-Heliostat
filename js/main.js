@@ -1346,50 +1346,58 @@ function updateBatteries(isDashing, elapsed) {
 function drawBatteryHud() {
   const scaleX = canvasWidth / canvasDisplayWidth;
   const scaleY = canvasHeight / canvasDisplayHeight;
-  const panelWidth = Math.min(192 * scaleX, canvasWidth - 20 * scaleX);
-  const panelHeight = 82 * scaleY;
+  const compact = canvasDisplayWidth < 520;
+  const panelWidth = Math.min((compact ? 184 : 214) * scaleX, canvasWidth - 20 * scaleX);
+  const panelHeight = (compact ? 90 : 112) * scaleY;
   const panelX = canvasWidth - panelWidth - 10 * scaleX;
   const panelY = 10 * scaleY;
-  const barX = panelX + 10 * scaleX;
-  const barWidth = panelWidth - 20 * scaleX;
+  const panelPadding = (compact ? 10 : 12) * scaleX;
+  const barX = panelX + panelPadding;
+  const barWidth = panelWidth - panelPadding * 2;
+  const rowSpacing = (compact ? 21 : 27) * scaleY;
+  const rowStart = (compact ? 34 : 39) * scaleY;
+  const barHeight = (compact ? 6 : 8) * scaleY;
   const isLow = batteries.some((battery) => battery.level <= lowBatteryThreshold);
 
   context.save();
   context.fillStyle = "rgba(13, 24, 34, 0.92)";
-  context.strokeStyle = "rgba(232, 189, 133, 0.55)";
+  context.strokeStyle = "rgba(232, 189, 133, 0.78)";
   context.lineWidth = 1;
   context.fillRect(panelX, panelY, panelWidth, panelHeight);
   context.strokeRect(panelX, panelY, panelWidth, panelHeight);
 
   const degrees = ((mirror.angle * 180 / Math.PI) % 360 + 360) % 360;
-  context.font = `${10 * scaleY}px Consolas, monospace`;
+  context.font = `bold ${(compact ? 10 : 11) * scaleY}px Consolas, monospace`;
   context.textAlign = "left";
-  context.fillStyle = "#f3d9a1";
-  context.fillText(`MIRROR ${Math.round(degrees)}° · Q/E`, barX, panelY + 14);
+  context.fillStyle = "#ffd18e";
+  context.fillText(`MIRROR ${Math.round(degrees)}° · Q/E`, barX, panelY + (compact ? 15 : 17) * scaleY);
 
   batteries.forEach((battery, index) => {
-    const labelY = panelY + 31 * scaleY + index * 18 * scaleY;
-    const barY = labelY + 3 * scaleY;
+    const labelY = panelY + rowStart + index * rowSpacing;
+    const barY = labelY + (compact ? 3 : 4) * scaleY;
     const barColor = battery.level <= lowBatteryThreshold ? "#e67e53" : "#e8bd85";
 
-    context.fillStyle = "#d1d0c8";
+    context.font = `${(compact ? 10.5 : 12) * scaleY}px Consolas, monospace`;
+    context.fillStyle = "#eef2ec";
     context.textAlign = "left";
     context.fillText(`BATTERY ${index + 1}`, barX, labelY);
     context.textAlign = "right";
+    context.font = `bold ${(compact ? 10.5 : 12) * scaleY}px Consolas, monospace`;
     context.fillText(`${Math.round(battery.level)}%`, barX + barWidth, labelY);
 
-    context.fillStyle = "#364a4e";
-    context.fillRect(barX, barY, barWidth, 6 * scaleY);
+    context.fillStyle = "#4a5d60";
+    context.fillRect(barX, barY, barWidth, barHeight);
     context.fillStyle = barColor;
-    context.fillRect(barX, barY, barWidth * (battery.level / 100), 6 * scaleY);
+    context.fillRect(barX, barY, barWidth * (battery.level / 100), barHeight);
   });
 
   context.textAlign = "left";
-  context.fillStyle = isLow ? "#ff9b70" : "#9da9a7";
+  context.font = `bold ${(compact ? 9 : 10) * scaleY}px Consolas, monospace`;
+  context.fillStyle = isLow ? "#ffb08b" : "#bdcbc5";
   context.fillText(
     isLow ? "LOW BATTERY" : "HOLD SHIFT TO DASH",
     barX,
-    panelY + 77 * scaleY
+    panelY + (compact ? 81 : 100) * scaleY
   );
   context.restore();
 }
