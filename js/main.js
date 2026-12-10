@@ -181,6 +181,7 @@ let soundEnabled = true;
 let audioUnavailable = false;
 let audioContext = null;
 let masterGain = null;
+let peakCompressor = null;
 let musicTimer = null;
 let musicStep = 0;
 let footstepCountdown = 0;
@@ -263,8 +264,8 @@ function playAmbientMusicStep() {
   const levelTwoNotes = [146.83, 174.61, 220, 246.94, 220, 174.61, 130.81, 146.83];
   const notes = currentLevel === 2 ? levelTwoNotes : levelOneNotes;
   const frequency = notes[musicStep % notes.length];
-  playTone(frequency, frequency * 0.99, 1.05, 0.14, "sine", 0);
-  playTone(frequency * 1.5, frequency * 1.48, 0.9, 0.045, "sine", 0.1);
+  playTone(frequency, frequency * 0.99, 1.05, 0.24, "sine", 0);
+  playTone(frequency * 1.5, frequency * 1.48, 0.9, 0.08, "sine", 0.1);
   musicStep += 1;
 }
 
@@ -288,7 +289,14 @@ function activateSound() {
     audioContext = new AudioContextConstructor();
     masterGain = audioContext.createGain();
     masterGain.gain.value = 0.55;
-    masterGain.connect(audioContext.destination);
+    peakCompressor = audioContext.createDynamicsCompressor();
+    peakCompressor.threshold.value = -6;
+    peakCompressor.knee.value = 3;
+    peakCompressor.ratio.value = 12;
+    peakCompressor.attack.value = 0.003;
+    peakCompressor.release.value = 0.15;
+    masterGain.connect(peakCompressor);
+    peakCompressor.connect(audioContext.destination);
   }
 
   if (audioContext.state === "running") {
@@ -323,7 +331,7 @@ function toggleSound() {
 }
 
 function playFootstepSound() {
-  playTone(220, 130, 0.14, 0.15, "triangle", 0);
+  playTone(220, 130, 0.14, 0.25, "triangle", 0);
 }
 
 function playMirrorSound(key) {
@@ -338,35 +346,35 @@ function playCollectorSound() {
   const now = audioContext ? audioContext.currentTime : 0;
   if (now - lastCollectorSoundAt < 0.22) return;
   lastCollectorSoundAt = now;
-  playTone(720, 980, 0.2, 0.15, "sine", 0);
-  playTone(960, 1180, 0.18, 0.075, "sine", 0.1);
+  playTone(720, 980, 0.2, 0.24, "sine", 0);
+  playTone(960, 1180, 0.18, 0.12, "sine", 0.1);
 }
 
 function playGeyserWarningSound() {
   const now = audioContext ? audioContext.currentTime : 0;
   if (now - lastGeyserWarningSoundAt < 1.4) return;
   lastGeyserWarningSoundAt = now;
-  playTone(260, 190, 0.45, 0.18, "triangle", 0);
+  playTone(260, 190, 0.45, 0.28, "triangle", 0);
 }
 
 function playGeyserEruptionSound() {
   const now = audioContext ? audioContext.currentTime : 0;
   if (now - lastGeyserEruptionSoundAt < 1.4) return;
   lastGeyserEruptionSoundAt = now;
-  playTone(145, 85, 0.7, 0.22, "triangle", 0);
+  playTone(145, 85, 0.7, 0.32, "triangle", 0);
 }
 
 function playDashSound() {
   const now = audioContext ? audioContext.currentTime : 0;
   if (now - lastDashSoundAt < 0.28) return;
   lastDashSoundAt = now;
-  playTone(520, 170, 0.32, 0.17, "triangle", 0);
+  playTone(520, 170, 0.32, 0.25, "triangle", 0);
 }
 
 function playCompletionSound() {
-  playTone(523.25, 659.25, 0.32, 0.16, "sine", 0);
-  playTone(659.25, 783.99, 0.38, 0.14, "sine", 0.22);
-  playTone(783.99, 1046.5, 0.55, 0.15, "sine", 0.48);
+  playTone(523.25, 659.25, 0.32, 0.24, "sine", 0);
+  playTone(659.25, 783.99, 0.38, 0.21, "sine", 0.22);
+  playTone(783.99, 1046.5, 0.55, 0.22, "sine", 0.48);
 }
 
 updateSoundToggleButtons();
