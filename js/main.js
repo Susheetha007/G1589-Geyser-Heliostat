@@ -445,10 +445,34 @@ function getLevelLayout() {
       playerX: 0.12,
       playerY: 0.84,
       collectors: [
-        { x: 0.16, y: 0.2, speedX: 82, speedY: 64 },
-        { x: 0.68, y: 0.2, speedX: -76, speedY: 71 },
-        { x: 0.84, y: 0.8, speedX: 69, speedY: -82 },
-        { x: 0.16, y: 0.8, speedX: -88, speedY: -58 }
+        {
+          x: 0.16,
+          y: 0.13,
+          speedX: 82,
+          speedY: 64,
+          movementBounds: { minY: 0.04, maxY: 0.22 }
+        },
+        {
+          x: 0.68,
+          y: 0.39,
+          speedX: -76,
+          speedY: 71,
+          movementBounds: { minY: 0.3, maxY: 0.48 }
+        },
+        {
+          x: 0.84,
+          y: 0.64,
+          speedX: 69,
+          speedY: -82,
+          movementBounds: { minY: 0.56, maxY: 0.72 }
+        },
+        {
+          x: 0.3,
+          y: 0.88,
+          speedX: -88,
+          speedY: -58,
+          movementBounds: { minX: 0.23, maxX: 0.97, minY: 0.8, maxY: 0.96 }
+        }
       ],
       geysers: [
         { x: 0.28, y: 0.7 },
@@ -467,8 +491,20 @@ function getLevelLayout() {
     playerX: 0.5,
     playerY: 0.5,
     collectors: [
-      { x: 0.34, y: 0.28, speedX: 48, speedY: 32 },
-      { x: 0.36, y: 0.72, speedX: -39, speedY: 43 }
+      {
+        x: 0.34,
+        y: 0.18,
+        speedX: 48,
+        speedY: 32,
+        movementBounds: { minY: 0.04, maxY: 0.32 }
+      },
+      {
+        x: 0.36,
+        y: 0.805,
+        speedX: -39,
+        speedY: 43,
+        movementBounds: { minY: 0.65, maxY: 0.96 }
+      }
     ],
     geysers: [
       { x: 0.26, y: 0.68 },
@@ -500,6 +536,7 @@ function setLevelPositions() {
     collector.y = canvasHeight * position.y;
     collector.speedX = position.speedX;
     collector.speedY = position.speedY;
+    collector.movementBounds = position.movementBounds;
   });
 
   const initialGeyserTimes = currentLevel === 2
@@ -956,19 +993,29 @@ function drawSunlight() {
 }
 
 function keepCollectorInBounds(collector) {
-  if (collector.x < collector.radius) {
-    collector.x = collector.radius;
+  const bounds = collector.movementBounds || {};
+  const minX = bounds.minX === undefined ? collector.radius : canvasWidth * bounds.minX;
+  const maxX = bounds.maxX === undefined
+    ? canvasWidth - collector.radius
+    : canvasWidth * bounds.maxX;
+  const minY = bounds.minY === undefined ? collector.radius : canvasHeight * bounds.minY;
+  const maxY = bounds.maxY === undefined
+    ? canvasHeight - collector.radius
+    : canvasHeight * bounds.maxY;
+
+  if (collector.x < minX) {
+    collector.x = minX;
     collector.speedX = Math.abs(collector.speedX);
-  } else if (collector.x > canvasWidth - collector.radius) {
-    collector.x = canvasWidth - collector.radius;
+  } else if (collector.x > maxX) {
+    collector.x = maxX;
     collector.speedX = -Math.abs(collector.speedX);
   }
 
-  if (collector.y < collector.radius) {
-    collector.y = collector.radius;
+  if (collector.y < minY) {
+    collector.y = minY;
     collector.speedY = Math.abs(collector.speedY);
-  } else if (collector.y > canvasHeight - collector.radius) {
-    collector.y = canvasHeight - collector.radius;
+  } else if (collector.y > maxY) {
+    collector.y = maxY;
     collector.speedY = -Math.abs(collector.speedY);
   }
 }
