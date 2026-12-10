@@ -965,11 +965,11 @@ function drawSunBeam(startX, startY, endX, endY, isReflected) {
   context.save();
   context.lineCap = "round";
   context.shadowColor = "#ffc46b";
-  context.shadowBlur = isReflected ? 24 : 14;
+  context.shadowBlur = isReflected ? 24 : 18;
   context.strokeStyle = isReflected
     ? "rgba(255, 190, 91, 0.8)"
-    : "rgba(255, 213, 139, 0.55)";
-  context.lineWidth = isReflected ? 10 : 6;
+    : "rgba(255, 213, 139, 0.66)";
+  context.lineWidth = isReflected ? 10 : 8;
   context.beginPath();
   context.moveTo(startX, startY);
   context.lineTo(endX, endY);
@@ -977,11 +977,26 @@ function drawSunBeam(startX, startY, endX, endY, isReflected) {
 
   context.shadowBlur = 0;
   context.strokeStyle = isReflected ? "#fff0bc" : "#ffe3a3";
-  context.lineWidth = isReflected ? 3 : 2;
+  context.lineWidth = isReflected ? 3 : 2.5;
   context.beginPath();
   context.moveTo(startX, startY);
   context.lineTo(endX, endY);
   context.stroke();
+  context.restore();
+}
+
+function drawBeamPulse(startX, startY, endX, endY, progress) {
+  const pulseX = startX + (endX - startX) * progress;
+  const pulseY = startY + (endY - startY) * progress;
+
+  context.save();
+  context.globalAlpha = 0.88;
+  context.shadowColor = "#fff0bc";
+  context.shadowBlur = 12;
+  context.fillStyle = "#fff8d8";
+  context.beginPath();
+  context.arc(pulseX, pulseY, 4, 0, Math.PI * 2);
+  context.fill();
   context.restore();
 }
 
@@ -1011,7 +1026,7 @@ function drawSun() {
   context.restore();
 }
 
-function drawSunlight() {
+function drawSunlight(gameTime) {
   const reflectedDirection = getReflectedDirection();
   const reflectedEnd = getCanvasEdgePoint(
     mirror.x,
@@ -1022,6 +1037,27 @@ function drawSunlight() {
 
   drawSunBeam(sun.x, sun.y, mirror.x, mirror.y, false);
   drawSunBeam(mirror.x, mirror.y, reflectedEnd.x, reflectedEnd.y, true);
+  const incomingLength = Math.hypot(mirror.x - sun.x, mirror.y - sun.y);
+  const reflectedLength = Math.hypot(reflectedEnd.x - mirror.x, reflectedEnd.y - mirror.y);
+  const totalLength = incomingLength + reflectedLength;
+  const travelDistance = (gameTime * 150) % totalLength;
+  if (travelDistance < incomingLength) {
+    drawBeamPulse(
+      sun.x,
+      sun.y,
+      mirror.x,
+      mirror.y,
+      travelDistance / incomingLength
+    );
+  } else {
+    drawBeamPulse(
+      mirror.x,
+      mirror.y,
+      reflectedEnd.x,
+      reflectedEnd.y,
+      (travelDistance - incomingLength) / reflectedLength
+    );
+  }
   drawSun();
 
   return reflectedEnd;
@@ -1503,7 +1539,7 @@ function updateGame(time) {
   context.clearRect(0, 0, canvasWidth, canvasHeight);
   drawEnvironment();
   drawGeysers(time / 1000);
-  const reflectedEnd = drawSunlight();
+  const reflectedEnd = drawSunlight(time / 1000);
   updateCollectorLighting(reflectedEnd, time);
   drawEnergyCollectors(time);
   drawMirror();
