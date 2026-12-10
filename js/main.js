@@ -36,6 +36,11 @@ const player = {
   directionY: 0
 };
 
+const playerSpriteExtents = {
+  top: 20,
+  bottom: 26.5
+};
+
 const mirror = {
   x: 0,
   y: 0,
@@ -757,7 +762,10 @@ function drawEnvironment() {
 
 function keepPlayerInBounds() {
   player.x = Math.max(player.radius, Math.min(canvasWidth - player.radius, player.x));
-  player.y = Math.max(player.radius, Math.min(canvasHeight - player.radius, player.y));
+  player.y = Math.max(
+    playerSpriteExtents.top,
+    Math.min(canvasHeight - playerSpriteExtents.bottom, player.y)
+  );
 }
 
 function drawPlayer() {
