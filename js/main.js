@@ -61,7 +61,8 @@ const energyCollectors = [
     radius: 17,
     speedX: 48,
     speedY: 32,
-    isLit: false
+    isLit: false,
+    activatedAt: 0
   },
   {
     x: 0,
@@ -69,7 +70,8 @@ const energyCollectors = [
     radius: 17,
     speedX: -39,
     speedY: 43,
-    isLit: false
+    isLit: false,
+    activatedAt: 0
   },
   {
     x: 0,
@@ -77,7 +79,8 @@ const energyCollectors = [
     radius: 17,
     speedX: 72,
     speedY: -61,
-    isLit: false
+    isLit: false,
+    activatedAt: 0
   },
   {
     x: 0,
@@ -85,7 +88,8 @@ const energyCollectors = [
     radius: 17,
     speedX: -68,
     speedY: -74,
-    isLit: false
+    isLit: false,
+    activatedAt: 0
   }
 ];
 
@@ -185,6 +189,8 @@ let gameCompleted = false;
 let gamePaused = false;
 let gameFrameRequest = null;
 const activatedCollectors = new Set();
+let collectorActivationNotice = "";
+let collectorActivationNoticeTimeout = null;
 let soundEnabled = true;
 let audioUnavailable = false;
 let audioContext = null;
@@ -572,6 +578,9 @@ function updateObjectiveUi() {
       ? `${levelObjectives[currentLevel].instructions[objectiveStage]} (${activatedCollectors.size}/${levelObjectives[currentLevel].collectorCount} lit).`
       : levelObjectives[currentLevel].instructions[objectiveStage];
   }
+  if (collectorActivationNotice) {
+    objectiveInstruction.textContent = `${collectorActivationNotice} ${objectiveInstruction.textContent}`;
+  }
   objectiveChecklist.textContent = objectives
     .map((name, index) => `${index < objectiveStage ? "✓ " : ""}${name}`)
     .join(" · ");
@@ -642,11 +651,17 @@ function startLevel(level) {
   dashedThroughGeyser = false;
   gameCompleted = false;
   activatedCollectors.clear();
+  collectorActivationNotice = "";
+  if (collectorActivationNoticeTimeout !== null) {
+    window.clearTimeout(collectorActivationNoticeTimeout);
+    collectorActivationNoticeTimeout = null;
+  }
   batteries.forEach((battery) => {
     battery.level = 100;
   });
   energyCollectors.forEach((collector) => {
     collector.isLit = false;
+    collector.activatedAt = 0;
   });
   mirror.angle = 0;
   player.directionX = 1;
@@ -1043,15 +1058,29 @@ function isBeamTouchingCollector(collector, beamEnd) {
   return distanceToBeam <= collector.radius + 5;
 }
 
-function drawEnergyCollectors() {
+function drawEnergyCollectors(time) {
   getActiveCollectors().forEach((collector, index) => {
+    const activated = activatedCollectors.has(index);
+    const activationProgress = activated
+      ? Math.max(0, 1 - (time - collector.activatedAt) / 900)
+      : 0;
     context.save();
     context.translate(collector.x, collector.y);
 
-    context.shadowColor = collector.isLit ? "#ffc46b" : "transparent";
-    context.shadowBlur = collector.isLit ? 24 : 0;
-    context.fillStyle = collector.isLit ? "#e8a85f" : "#263b43";
-    context.strokeStyle = collector.isLit ? "#fff0bc" : "#8aa8a6";
+    if (activationProgress > 0) {
+      context.globalAlpha = activationProgress;
+      context.strokeStyle = "#c4ffde";
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(0, 0, collector.radius + 8 + (1 - activationProgress) * 16, 0, Math.PI * 2);
+      context.stroke();
+      context.globalAlpha = 1;
+    }
+
+    context.shadowColor = activated ? "#80e9b0" : collector.isLit ? "#ffc46b" : "transparent";
+    context.shadowBlur = activated ? 17 : collector.isLit ? 24 : 0;
+    context.fillStyle = activated ? "#347b68" : collector.isLit ? "#e8a85f" : "#263b43";
+    context.strokeStyle = activated ? "#c4ffde" : collector.isLit ? "#fff0bc" : "#8aa8a6";
     context.lineWidth = 3;
     context.beginPath();
     context.arc(0, 0, collector.radius, 0, Math.PI * 2);
@@ -1059,34 +1088,77 @@ function drawEnergyCollectors() {
     context.stroke();
 
     context.shadowBlur = 0;
-    context.fillStyle = collector.isLit ? "#fff0bc" : "#82a2a3";
-    context.beginPath();
-    context.moveTo(0, -9);
-    context.lineTo(8, 0);
-    context.lineTo(0, 9);
-    context.lineTo(-8, 0);
-    context.closePath();
-    context.fill();
+    if (activated) {
+      context.strokeStyle = "#f3fff7";
+      context.lineWidth = 3;
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      context.beginPath();
+      context.moveTo(-6, 0);
+      context.lineTo(-2, 5);
+      context.lineTo(7, -5);
+      context.stroke();
+    } else {
+      context.fillStyle = collector.isLit ? "#fff0bc" : "#82a2a3";
+      context.beginPath();
+      context.moveTo(0, -9);
+      context.lineTo(8, 0);
+      context.lineTo(0, 9);
+      context.lineTo(-8, 0);
+      context.closePath();
+      context.fill();
+    }
 
-    context.fillStyle = collector.isLit ? "#fff0bc" : "#c2c7c2";
+    context.fillStyle = activated ? "#c4ffde" : collector.isLit ? "#fff0bc" : "#c2c7c2";
     context.font = "11px Consolas, monospace";
     context.textAlign = "center";
     context.fillText(String(index + 1), 0, collector.radius + 15);
+
+    if (activationProgress > 0) {
+      const label = `COLLECTOR ${index + 1} ACTIVATED`;
+      context.globalAlpha = activationProgress;
+      context.font = "bold 12px Consolas, monospace";
+      const labelWidth = context.measureText(label).width + 14;
+      const labelY = -collector.radius - 24 - (1 - activationProgress) * 6;
+      context.fillStyle = "rgba(13, 24, 34, 0.92)";
+      context.fillRect(-labelWidth / 2, labelY - 14, labelWidth, 20);
+      context.strokeStyle = "#a8e8bd";
+      context.lineWidth = 1;
+      context.strokeRect(-labelWidth / 2, labelY - 14, labelWidth, 20);
+      context.fillStyle = "#d9ffe6";
+      context.fillText(label, 0, labelY);
+    }
     context.restore();
   });
 }
 
-function updateCollectorLighting(beamEnd) {
-  const previousCount = activatedCollectors.size;
+function updateCollectorLighting(beamEnd, time) {
+  const newlyActivated = [];
   getActiveCollectors().forEach((collector, index) => {
     collector.isLit = isBeamTouchingCollector(collector, beamEnd);
     if (collector.isLit && !activatedCollectors.has(index)) {
       activatedCollectors.add(index);
+      collector.activatedAt = time;
+      newlyActivated.push(index);
       playCollectorSound();
     }
   });
-  if (objectiveStage === 2 && activatedCollectors.size !== previousCount) {
+  if (newlyActivated.length > 0) {
+    const collectorNames = newlyActivated.map((index) => `Collector ${index + 1}`);
+    const activatedLabel = collectorNames.length === 1
+      ? `${collectorNames[0]} activated`
+      : `${collectorNames.join(", ")} activated`;
+    collectorActivationNotice =
+      `${activatedLabel} · ${activatedCollectors.size}/${getActiveCollectors().length} active.`;
     updateObjectiveUi();
+    if (collectorActivationNoticeTimeout !== null) {
+      window.clearTimeout(collectorActivationNoticeTimeout);
+    }
+    collectorActivationNoticeTimeout = window.setTimeout(() => {
+      collectorActivationNotice = "";
+      collectorActivationNoticeTimeout = null;
+      updateObjectiveUi();
+    }, 1800);
   }
 }
 
@@ -1404,8 +1476,8 @@ function updateGame(time) {
   drawEnvironment();
   drawGeysers(time / 1000);
   const reflectedEnd = drawSunlight();
-  updateCollectorLighting(reflectedEnd);
-  drawEnergyCollectors();
+  updateCollectorLighting(reflectedEnd, time);
+  drawEnergyCollectors(time);
   drawMirror();
   drawPlayer();
   drawBatteryHud();
