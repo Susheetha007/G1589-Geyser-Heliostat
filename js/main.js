@@ -1066,6 +1066,45 @@ function isPlayerInDangerZone() {
   });
 }
 
+function didDashCrossGeyserBoundary(startX, startY, endX, endY) {
+  if (currentLevel !== 2) return false;
+
+  return getActiveGeysers().some((geyser) => {
+    if (geyser.phase !== "erupting") return false;
+
+    const radius = geyser.dangerRadius + player.radius;
+    const radiusSquared = radius * radius;
+    const startRelativeX = startX - geyser.x;
+    const startRelativeY = startY - geyser.y;
+    const endRelativeX = endX - geyser.x;
+    const endRelativeY = endY - geyser.y;
+    const startsInside =
+      startRelativeX * startRelativeX + startRelativeY * startRelativeY < radiusSquared;
+    const endsInside =
+      endRelativeX * endRelativeX + endRelativeY * endRelativeY < radiusSquared;
+
+    if (startsInside !== endsInside) return true;
+    if (startsInside) return false;
+
+    const segmentX = endX - startX;
+    const segmentY = endY - startY;
+    const segmentLengthSquared = segmentX * segmentX + segmentY * segmentY;
+    if (segmentLengthSquared === 0) return false;
+
+    const closestTime = Math.max(
+      0,
+      Math.min(
+        1,
+        -(startRelativeX * segmentX + startRelativeY * segmentY) / segmentLengthSquared
+      )
+    );
+    const closestX = startRelativeX + segmentX * closestTime;
+    const closestY = startRelativeY + segmentY * closestTime;
+
+    return closestX * closestX + closestY * closestY < radiusSquared;
+  });
+}
+
 function drawEruptionPlume(geyser, gameTime) {
   const pulse = (Math.sin(gameTime * 12) + 1) / 2;
   const plumeHeight = 48 + pulse * 22;
@@ -1275,9 +1314,6 @@ function updateGame(time) {
 
   const movementSpeed = player.speed * (isDashing ? dashSpeedMultiplier : 1);
   player.isInDanger = isPlayerInDangerZone();
-  if (currentLevel === 2 && isDashing && player.isInDanger) {
-    dashedThroughGeyser = true;
-  }
   const safeMovementSpeed = movementSpeed *
     (player.isInDanger ? eruptionSlowdownMultiplier : 1);
   const movementX = isDashing && !hasMovementInput ? player.directionX : horizontal;
@@ -1285,6 +1321,8 @@ function updateGame(time) {
   const movementLength = Math.hypot(movementX, movementY) || 1;
   const stepX = (movementX / movementLength) * safeMovementSpeed * elapsed;
   const stepY = (movementY / movementLength) * safeMovementSpeed * elapsed;
+  const previousPlayerX = player.x;
+  const previousPlayerY = player.y;
   player.x += stepX;
   player.y += stepY;
   if (hasMovementInput) totalMovementDistance += Math.hypot(stepX, stepY);
@@ -1299,6 +1337,12 @@ function updateGame(time) {
   }
   if (isDashing) dashWasUsed = true;
   keepPlayerInBounds();
+  if (
+    isDashing &&
+    didDashCrossGeyserBoundary(previousPlayerX, previousPlayerY, player.x, player.y)
+  ) {
+    dashedThroughGeyser = true;
+  }
   moveEnergyCollectors(elapsed);
 
   context.clearRect(0, 0, canvasWidth, canvasHeight);
