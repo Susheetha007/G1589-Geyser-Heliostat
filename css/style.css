@@ -51,6 +51,10 @@ button {
   width: min(100%, 900px);
 }
 
+.game-area.is-large {
+  width: min(100%, 1100px);
+}
+
 .title-screen.is-playing .game-area {
   display: block;
 }
@@ -92,11 +96,6 @@ button {
 
 .level-label {
   color: #e8bd85;
-}
-
-.level-label span {
-  margin-left: 8px;
-  color: #a9b5b1;
 }
 
 .objective-progress {
@@ -147,6 +146,10 @@ button {
   color: #c2c7c2;
   font-size: 0.9rem;
   line-height: 1.6;
+}
+
+.level-complete .start-button + .start-button {
+  margin-top: 10px;
 }
 
 .sky-glow {
@@ -350,6 +353,23 @@ h1 span {
   font-size: 0.88rem;
   font-weight: 800;
   transition: background 160ms ease, transform 160ms ease;
+}
+
+.level-select {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+
+.start-button--secondary {
+  border-color: rgba(232, 189, 133, 0.65);
+  background: rgba(19, 34, 42, 0.9);
+  color: #f6f3eb;
+}
+
+.start-button--secondary:hover {
+  background: #294149;
 }
 
 .start-button:hover {

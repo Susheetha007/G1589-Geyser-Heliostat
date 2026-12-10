@@ -7,10 +7,19 @@ const objectiveInstruction = document.querySelector("#objective-instruction");
 const objectiveChecklist = document.querySelector("#objective-checklist");
 const levelComplete = document.querySelector("#level-complete");
 const replayButton = document.querySelector("#replay-button");
+const levelSelectButton = document.querySelector("#level-select-button");
+const levelTwoButton = document.querySelector("#start-level-2-button");
+const levelNumber = document.querySelector("#level-number");
+const completeLabel = document.querySelector("#complete-label");
+const completeTitle = document.querySelector("#complete-title");
+const completeDescription = document.querySelector("#complete-description");
+const gameArea = document.querySelector("#game-area");
 const context = gameCanvas.getContext("2d");
 
-startButton.addEventListener("click", startLevel);
-replayButton.addEventListener("click", startLevel);
+startButton.addEventListener("click", () => startLevel(1));
+levelTwoButton.addEventListener("click", () => startLevel(2));
+replayButton.addEventListener("click", () => startLevel(currentLevel));
+levelSelectButton.addEventListener("click", returnToLevelSelect);
 
 const keysPressed = new Set();
 const player = {
@@ -51,6 +60,22 @@ const energyCollectors = [
     speedX: -39,
     speedY: 43,
     isLit: false
+  },
+  {
+    x: 0,
+    y: 0,
+    radius: 17,
+    speedX: 72,
+    speedY: -61,
+    isLit: false
+  },
+  {
+    x: 0,
+    y: 0,
+    radius: 17,
+    speedX: -68,
+    speedY: -74,
+    isLit: false
   }
 ];
 
@@ -79,6 +104,26 @@ const geysers = [
     warningDuration: 3,
     eruptionDuration: 2.5,
     cycleDuration: 14
+  },
+  {
+    x: 0,
+    y: 0,
+    dangerRadius: 0,
+    phase: "idle",
+    timeLeft: 9.5,
+    warningDuration: 3,
+    eruptionDuration: 2.5,
+    cycleDuration: 16
+  },
+  {
+    x: 0,
+    y: 0,
+    dangerRadius: 0,
+    phase: "idle",
+    timeLeft: 13,
+    warningDuration: 3,
+    eruptionDuration: 2.5,
+    cycleDuration: 16
   }
 ];
 
@@ -87,47 +132,160 @@ const batteryRechargeRate = 14;
 const dashSpeedMultiplier = 2.5;
 const lowBatteryThreshold = 25;
 const eruptionSlowdownMultiplier = 0.45;
-const geyserHazardsEnabled = false;
-const objectiveNames = ["Move", "Turn mirror", "Guide sunlight", "Dash"];
-const objectiveInstructions = [
-  "Explore the valley: move at least a little with WASD or the arrow keys.",
-  "Turn the mirror with Q and E to change the sunlight's direction.",
-  "Guide the reflected beam onto both moving energy collectors, one at a time.",
-  "Hold Shift to dash. Both batteries power your dash and recharge when you release it."
-];
+const levelObjectives = {
+  1: {
+    name: "GUIDED STARTER",
+    objectives: ["Move", "Turn mirror", "Guide sunlight", "Dash"],
+    movementDistance: 110,
+    collectorCount: 2,
+    instructions: [
+      "Explore the valley: move at least a little with WASD or the arrow keys.",
+      "Turn the mirror with Q and E to change the sunlight's direction.",
+      "Turn with Q/E until both moving collectors glow (0/2).",
+      "Hold Shift to dash. Both batteries power your dash and recharge when you release it."
+    ]
+  },
+  2: {
+    name: "GEYSER GAUNTLET",
+    objectives: ["Explore", "Turn mirror", "Guide sunlight", "Dash the eruption"],
+    movementDistance: 260,
+    collectorCount: 4,
+    instructions: [
+      "Cross the wider basin with WASD or the arrow keys. Watch the vent warning rings.",
+      "Turn the mirror with Q and E to sweep sunlight across the basin.",
+      "Light all four faster-moving collectors. Turn with Q/E until each one glows (0/4).",
+      "When a vent erupts, dash through its marked danger ring with Shift."
+    ]
+  }
+};
 
 let canvasWidth = 0;
 let canvasHeight = 0;
+let canvasDisplayWidth = 0;
+let canvasDisplayHeight = 0;
 let previousFrameTime = 0;
 let dashBlockedUntilRelease = false;
+let currentLevel = 1;
 let totalMovementDistance = 0;
 let objectiveStage = 0;
 let mirrorWasRotated = false;
 let dashWasUsed = false;
+let dashedThroughGeyser = false;
 let gameCompleted = false;
 const activatedCollectors = new Set();
 
+function getLevelLayout() {
+  if (currentLevel === 2) {
+    return {
+      mirrorX: 0.53,
+      mirrorY: 0.52,
+      sunX: 0.08,
+      sunY: 0.12,
+      playerX: 0.12,
+      playerY: 0.84,
+      collectors: [
+        { x: 0.16, y: 0.2, speedX: 82, speedY: 64 },
+        { x: 0.68, y: 0.2, speedX: -76, speedY: 71 },
+        { x: 0.84, y: 0.8, speedX: 69, speedY: -82 },
+        { x: 0.16, y: 0.8, speedX: -88, speedY: -58 }
+      ],
+      geysers: [
+        { x: 0.28, y: 0.7 },
+        { x: 0.73, y: 0.3 },
+        { x: 0.74, y: 0.75 },
+        { x: 0.31, y: 0.34 }
+      ]
+    };
+  }
+
+  return {
+    mirrorX: 0.75,
+    mirrorY: 0.68,
+    sunX: 0.12,
+    sunY: 0.15,
+    playerX: 0.5,
+    playerY: 0.5,
+    collectors: [
+      { x: 0.34, y: 0.28, speedX: 48, speedY: 32 },
+      { x: 0.36, y: 0.72, speedX: -39, speedY: 43 }
+    ],
+    geysers: [
+      { x: 0.26, y: 0.68 },
+      { x: 0.69, y: 0.34 }
+    ]
+  };
+}
+
+function getActiveCollectors() {
+  return energyCollectors.slice(0, levelObjectives[currentLevel].collectorCount);
+}
+
+function getActiveGeysers() {
+  return currentLevel === 2 ? geysers : geysers.slice(0, 2);
+}
+
+function setLevelPositions() {
+  const layout = getLevelLayout();
+  mirror.x = canvasWidth * layout.mirrorX;
+  mirror.y = canvasHeight * layout.mirrorY;
+  sun.x = canvasWidth * layout.sunX;
+  sun.y = canvasHeight * layout.sunY;
+  player.x = canvasWidth * layout.playerX;
+  player.y = canvasHeight * layout.playerY;
+
+  layout.collectors.forEach((position, index) => {
+    const collector = energyCollectors[index];
+    collector.x = canvasWidth * position.x;
+    collector.y = canvasHeight * position.y;
+    collector.speedX = position.speedX;
+    collector.speedY = position.speedY;
+  });
+
+  const initialGeyserTimes = currentLevel === 2
+    ? [3.5, 7, 10.5, 14]
+    : [3.5, 8.5];
+  layout.geysers.forEach((position, index) => {
+    const geyser = geysers[index];
+    geyser.x = canvasWidth * position.x;
+    geyser.y = canvasHeight * position.y;
+    geyser.phase = "idle";
+    geyser.timeLeft = initialGeyserTimes[index];
+    geyser.warningDuration = 3;
+    geyser.eruptionDuration = 3;
+    geyser.cycleDuration = currentLevel === 2 ? 16 : 14;
+    const largestDangerRadius = currentLevel === 2 ? 110 : 92;
+    geyser.dangerRadius = Math.min(largestDangerRadius, canvasWidth * 0.18, canvasHeight * 0.24);
+  });
+
+  for (const collector of getActiveCollectors()) {
+    keepCollectorInBounds(collector);
+  }
+  keepPlayerInBounds();
+}
+
 function updateObjectiveUi() {
-  if (objectiveStage >= objectiveNames.length) {
+  const objectives = levelObjectives[currentLevel].objectives;
+  if (objectiveStage >= objectives.length) {
     objectiveProgress.textContent = "All objectives complete";
     objectiveInstruction.textContent = "You have powered the valley. Well done!";
   } else {
-    objectiveProgress.textContent = `Objective ${objectiveStage + 1} of 4`;
+    objectiveProgress.textContent = `Objective ${objectiveStage + 1} of ${objectives.length}`;
     objectiveInstruction.textContent = objectiveStage === 2
-      ? `Turn with Q/E until both moving collectors glow (${activatedCollectors.size}/2).`
-      : objectiveInstructions[objectiveStage];
+      ? `Turn with Q/E until every moving collector glows (${activatedCollectors.size}/${levelObjectives[currentLevel].collectorCount}).`
+      : levelObjectives[currentLevel].instructions[objectiveStage];
   }
-  objectiveChecklist.textContent = objectiveNames
+  objectiveChecklist.textContent = objectives
     .map((name, index) => `${index < objectiveStage ? "✓ " : ""}${name}`)
     .join(" · ");
 }
 
 function advanceObjectives() {
+  const objectives = levelObjectives[currentLevel].objectives;
   const completed = [
-    totalMovementDistance >= 110,
+    totalMovementDistance >= levelObjectives[currentLevel].movementDistance,
     mirrorWasRotated,
-    activatedCollectors.size === energyCollectors.length,
-    dashWasUsed
+    activatedCollectors.size === getActiveCollectors().length,
+    currentLevel === 2 ? dashedThroughGeyser : dashWasUsed
   ];
 
   const previousStage = objectiveStage;
@@ -138,21 +296,39 @@ function advanceObjectives() {
 
   if (objectiveStage === completed.length && !gameCompleted) {
     gameCompleted = true;
+    completeLabel.textContent = `LEVEL ${currentLevel} COMPLETE`;
+    completeTitle.textContent = currentLevel === 2 ? "The valley is in balance." : "A bright beginning.";
+    completeDescription.textContent = currentLevel === 2
+      ? "You lit all four collectors and dashed through an active geyser cycle."
+      : "You explored the valley, guided sunlight to both collectors, and powered your dash with both batteries.";
+    replayButton.querySelector("span:first-child").textContent = `Replay Level ${currentLevel}`;
     levelComplete.hidden = false;
     replayButton.focus();
   }
 }
 
-function startLevel() {
-  startNote.textContent = "Level 1 is ready. Follow each objective above the valley.";
-  startButton.querySelector("span:first-child").textContent = "Level 1 in progress";
+function startLevel(level) {
+  currentLevel = level;
+  const isAdvanced = currentLevel === 2;
+  startNote.textContent = `Level ${currentLevel} is ready. Follow each objective above the valley.`;
   startButton.disabled = true;
+  levelTwoButton.disabled = true;
   titleScreen.classList.add("is-playing");
+  gameArea.classList.toggle("is-large", isAdvanced);
+  gameCanvas.width = isAdvanced ? 1100 : 900;
+  gameCanvas.height = isAdvanced ? 620 : 500;
+  mirror.rotationSpeed = isAdvanced ? 1.15 : 1.6;
+  levelNumber.textContent = `LEVEL ${currentLevel} · ${levelObjectives[currentLevel].name}`;
+  gameCanvas.setAttribute(
+    "aria-label",
+    `Level ${currentLevel}: use W, A, S, D or the arrow keys to move, Q and E to turn the mirror, and Shift to dash. Guide reflected sunlight onto ${levelObjectives[currentLevel].collectorCount} moving energy collectors.${isAdvanced ? " Avoid the active geyser eruption rings." : " Geyser eruptions are disabled in this starter stage."}`
+  );
   levelComplete.hidden = true;
   totalMovementDistance = 0;
   objectiveStage = 0;
   mirrorWasRotated = false;
   dashWasUsed = false;
+  dashedThroughGeyser = false;
   gameCompleted = false;
   activatedCollectors.clear();
   batteries.forEach((battery) => {
@@ -168,17 +344,20 @@ function startLevel() {
   previousFrameTime = 0;
   updateObjectiveUi();
   resizeCanvas();
-  player.x = canvasWidth / 2;
-  player.y = canvasHeight / 2;
-  energyCollectors[0].x = canvasWidth * 0.34;
-  energyCollectors[0].y = canvasHeight * 0.28;
-  energyCollectors[0].speedX = 48;
-  energyCollectors[0].speedY = 32;
-  energyCollectors[1].x = canvasWidth * 0.36;
-  energyCollectors[1].y = canvasHeight * 0.72;
-  energyCollectors[1].speedX = -39;
-  energyCollectors[1].speedY = 43;
+  setLevelPositions();
   requestAnimationFrame(updateGame);
+}
+
+function returnToLevelSelect() {
+  gameCompleted = true;
+  keysPressed.clear();
+  levelComplete.hidden = true;
+  gameArea.classList.remove("is-large");
+  titleScreen.classList.remove("is-playing");
+  startButton.disabled = false;
+  levelTwoButton.disabled = false;
+  startNote.textContent = "Choose a stage · Level 1 is calm, Level 2 adds active geysers";
+  startButton.focus();
 }
 
 function resizeCanvas() {
@@ -186,16 +365,27 @@ function resizeCanvas() {
   const pixelRatio = window.devicePixelRatio || 1;
   const oldWidth = canvasWidth;
   const oldHeight = canvasHeight;
+  const layout = getLevelLayout();
+  const worldScale = currentLevel === 2 ? 1.35 : 1;
 
-  canvasWidth = bounds.width;
-  canvasHeight = bounds.height;
-  gameCanvas.width = Math.round(canvasWidth * pixelRatio);
-  gameCanvas.height = Math.round(canvasHeight * pixelRatio);
-  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  mirror.x = canvasWidth * 0.75;
-  mirror.y = canvasHeight * 0.68;
-  sun.x = canvasWidth * 0.12;
-  sun.y = canvasHeight * 0.15;
+  canvasDisplayWidth = bounds.width;
+  canvasDisplayHeight = bounds.height;
+  canvasWidth = canvasDisplayWidth * worldScale;
+  canvasHeight = canvasDisplayHeight * worldScale;
+  gameCanvas.width = Math.round(bounds.width * pixelRatio);
+  gameCanvas.height = Math.round(bounds.height * pixelRatio);
+  context.setTransform(
+    pixelRatio * bounds.width / canvasWidth,
+    0,
+    0,
+    pixelRatio * bounds.height / canvasHeight,
+    0,
+    0
+  );
+  mirror.x = canvasWidth * layout.mirrorX;
+  mirror.y = canvasHeight * layout.mirrorY;
+  sun.x = canvasWidth * layout.sunX;
+  sun.y = canvasHeight * layout.sunY;
 
   if (oldWidth === 0 || oldHeight === 0) {
     player.x = canvasWidth / 2;
@@ -221,12 +411,13 @@ function resizeCanvas() {
     }
   }
 
-  for (const geyser of geysers) {
-    geyser.dangerRadius = Math.min(92, canvasWidth * 0.18, canvasHeight * 0.24);
+  for (const geyser of getActiveGeysers()) {
+    const largestDangerRadius = currentLevel === 2 ? 110 : 92;
+    geyser.dangerRadius = Math.min(largestDangerRadius, canvasWidth * 0.18, canvasHeight * 0.24);
   }
 
   keepPlayerInBounds();
-  for (const collector of energyCollectors) {
+  for (const collector of getActiveCollectors()) {
     keepCollectorInBounds(collector);
   }
 }
@@ -254,6 +445,18 @@ function drawEnvironment() {
   context.closePath();
   context.fill();
 
+  if (currentLevel === 2) {
+    context.fillStyle = "#566f69";
+    context.beginPath();
+    context.moveTo(0, canvasHeight * 0.39);
+    context.quadraticCurveTo(canvasWidth * 0.21, canvasHeight * 0.27, canvasWidth * 0.43, canvasHeight * 0.4);
+    context.quadraticCurveTo(canvasWidth * 0.68, canvasHeight * 0.25, canvasWidth, canvasHeight * 0.38);
+    context.lineTo(canvasWidth, canvasHeight * 0.49);
+    context.quadraticCurveTo(canvasWidth * 0.5, canvasHeight * 0.43, 0, canvasHeight * 0.5);
+    context.closePath();
+    context.fill();
+  }
+
   const valley = context.createLinearGradient(0, canvasHeight * 0.4, 0, canvasHeight);
   valley.addColorStop(0, "#77866c");
   valley.addColorStop(1, "#354f49");
@@ -262,8 +465,9 @@ function drawEnvironment() {
 
   context.strokeStyle = "rgba(210, 218, 172, 0.18)";
   context.lineWidth = 2;
-  for (let index = 0; index < 9; index++) {
-    const x = canvasWidth * (0.08 + index * 0.105);
+  const groundMarkers = currentLevel === 2 ? 18 : 9;
+  for (let index = 0; index < groundMarkers; index++) {
+    const x = canvasWidth * (0.04 + index * (0.92 / (groundMarkers - 1)));
     const y = canvasHeight * (0.5 + (index % 3) * 0.15);
     context.beginPath();
     context.moveTo(x, y + 8);
@@ -485,7 +689,7 @@ function keepCollectorInBounds(collector) {
 }
 
 function moveEnergyCollectors(elapsed) {
-  for (const collector of energyCollectors) {
+  for (const collector of getActiveCollectors()) {
     collector.x += collector.speedX * elapsed;
     collector.y += collector.speedY * elapsed;
     keepCollectorInBounds(collector);
@@ -508,7 +712,7 @@ function isBeamTouchingCollector(collector, beamEnd) {
 }
 
 function drawEnergyCollectors() {
-  energyCollectors.forEach((collector, index) => {
+  getActiveCollectors().forEach((collector, index) => {
     context.save();
     context.translate(collector.x, collector.y);
 
@@ -542,7 +746,7 @@ function drawEnergyCollectors() {
 
 function updateCollectorLighting(beamEnd) {
   const previousCount = activatedCollectors.size;
-  energyCollectors.forEach((collector, index) => {
+  getActiveCollectors().forEach((collector, index) => {
     collector.isLit = isBeamTouchingCollector(collector, beamEnd);
     if (collector.isLit) activatedCollectors.add(index);
   });
@@ -552,7 +756,7 @@ function updateCollectorLighting(beamEnd) {
 }
 
 function updateGeysers(elapsed) {
-  for (const geyser of geysers) {
+  for (const geyser of getActiveGeysers()) {
     geyser.timeLeft -= elapsed;
     if (geyser.timeLeft > 0) continue;
 
@@ -571,8 +775,8 @@ function updateGeysers(elapsed) {
 }
 
 function isPlayerInDangerZone() {
-  if (!geyserHazardsEnabled) return false;
-  return geysers.some((geyser) => {
+  if (currentLevel !== 2) return false;
+  return getActiveGeysers().some((geyser) => {
     if (geyser.phase !== "erupting") return false;
 
     const distance = Math.hypot(player.x - geyser.x, player.y - geyser.y);
@@ -622,7 +826,7 @@ function drawEruptionPlume(geyser, gameTime) {
 }
 
 function drawGeysers(gameTime) {
-  for (const geyser of geysers) {
+  for (const geyser of getActiveGeysers()) {
     context.save();
 
     if (geyser.phase !== "idle") {
@@ -692,12 +896,14 @@ function updateBatteries(isDashing, elapsed) {
 }
 
 function drawBatteryHud() {
-  const panelWidth = Math.min(192, canvasWidth - 20);
-  const panelHeight = 82;
-  const panelX = canvasWidth - panelWidth - 10;
-  const panelY = 10;
-  const barX = panelX + 10;
-  const barWidth = panelWidth - 20;
+  const scaleX = canvasWidth / canvasDisplayWidth;
+  const scaleY = canvasHeight / canvasDisplayHeight;
+  const panelWidth = Math.min(192 * scaleX, canvasWidth - 20 * scaleX);
+  const panelHeight = 82 * scaleY;
+  const panelX = canvasWidth - panelWidth - 10 * scaleX;
+  const panelY = 10 * scaleY;
+  const barX = panelX + 10 * scaleX;
+  const barWidth = panelWidth - 20 * scaleX;
   const isLow = batteries.some((battery) => battery.level <= lowBatteryThreshold);
 
   context.save();
@@ -708,14 +914,14 @@ function drawBatteryHud() {
   context.strokeRect(panelX, panelY, panelWidth, panelHeight);
 
   const degrees = ((mirror.angle * 180 / Math.PI) % 360 + 360) % 360;
-  context.font = "10px Consolas, monospace";
+  context.font = `${10 * scaleY}px Consolas, monospace`;
   context.textAlign = "left";
   context.fillStyle = "#f3d9a1";
   context.fillText(`MIRROR ${Math.round(degrees)}° · Q/E`, barX, panelY + 14);
 
   batteries.forEach((battery, index) => {
-    const labelY = panelY + 31 + index * 18;
-    const barY = labelY + 3;
+    const labelY = panelY + 31 * scaleY + index * 18 * scaleY;
+    const barY = labelY + 3 * scaleY;
     const barColor = battery.level <= lowBatteryThreshold ? "#e67e53" : "#e8bd85";
 
     context.fillStyle = "#d1d0c8";
@@ -725,9 +931,9 @@ function drawBatteryHud() {
     context.fillText(`${Math.round(battery.level)}%`, barX + barWidth, labelY);
 
     context.fillStyle = "#364a4e";
-    context.fillRect(barX, barY, barWidth, 6);
+    context.fillRect(barX, barY, barWidth, 6 * scaleY);
     context.fillStyle = barColor;
-    context.fillRect(barX, barY, barWidth * (battery.level / 100), 6);
+    context.fillRect(barX, barY, barWidth * (battery.level / 100), 6 * scaleY);
   });
 
   context.textAlign = "left";
@@ -735,7 +941,7 @@ function drawBatteryHud() {
   context.fillText(
     isLow ? "LOW BATTERY" : "HOLD SHIFT TO DASH",
     barX,
-    panelY + 77
+    panelY + 77 * scaleY
   );
   context.restore();
 }
@@ -744,7 +950,7 @@ function updateGame(time) {
   if (gameCompleted) return;
   const elapsed = previousFrameTime ? Math.min((time - previousFrameTime) / 1000, 0.05) : 0;
   previousFrameTime = time;
-  if (geyserHazardsEnabled) updateGeysers(elapsed);
+  if (currentLevel === 2) updateGeysers(elapsed);
 
   let horizontal = 0;
   let vertical = 0;
@@ -784,6 +990,9 @@ function updateGame(time) {
 
   const movementSpeed = player.speed * (isDashing ? dashSpeedMultiplier : 1);
   player.isInDanger = isPlayerInDangerZone();
+  if (currentLevel === 2 && isDashing && player.isInDanger) {
+    dashedThroughGeyser = true;
+  }
   const safeMovementSpeed = movementSpeed *
     (player.isInDanger ? eruptionSlowdownMultiplier : 1);
   const movementX = isDashing && !hasMovementInput ? player.directionX : horizontal;
