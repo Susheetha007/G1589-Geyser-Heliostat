@@ -79,6 +79,7 @@ button {
 
 .level-hud__heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -114,6 +115,33 @@ button {
   color: #9da9a7;
   font-size: 0.62rem;
   letter-spacing: 0.04em;
+}
+
+.sound-toggle {
+  min-width: 108px;
+  padding: 8px 11px;
+  border: 1px solid rgba(232, 189, 133, 0.45);
+  border-radius: 3px;
+  background: rgba(19, 34, 42, 0.9);
+  color: #e8bd85;
+  cursor: pointer;
+  font-family: "DM Mono", Consolas, monospace;
+  font-size: 0.68rem;
+  letter-spacing: 0.04em;
+}
+
+.sound-toggle:hover {
+  background: #294149;
+}
+
+.sound-toggle:focus-visible {
+  outline: 2px solid #f6f3eb;
+  outline-offset: 3px;
+}
+
+.intro > .sound-toggle {
+  display: block;
+  margin: 0 auto;
 }
 
 .level-complete {

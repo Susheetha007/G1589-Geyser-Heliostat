@@ -14,12 +14,16 @@ const completeLabel = document.querySelector("#complete-label");
 const completeTitle = document.querySelector("#complete-title");
 const completeDescription = document.querySelector("#complete-description");
 const gameArea = document.querySelector("#game-area");
+const soundToggleButtons = document.querySelectorAll(".sound-toggle");
 const context = gameCanvas.getContext("2d");
 
 startButton.addEventListener("click", () => startLevel(1));
 levelTwoButton.addEventListener("click", () => startLevel(2));
 replayButton.addEventListener("click", () => startLevel(currentLevel));
 levelSelectButton.addEventListener("click", returnToLevelSelect);
+soundToggleButtons.forEach((button) => {
+  button.addEventListener("click", toggleSound);
+});
 
 const keysPressed = new Set();
 const player = {
@@ -173,6 +177,199 @@ let dashWasUsed = false;
 let dashedThroughGeyser = false;
 let gameCompleted = false;
 const activatedCollectors = new Set();
+let soundEnabled = true;
+let audioUnavailable = false;
+let audioContext = null;
+let masterGain = null;
+let musicTimer = null;
+let musicStep = 0;
+let footstepCountdown = 0;
+let lastCollectorSoundAt = -Infinity;
+let lastMirrorSoundAt = -Infinity;
+let lastDashSoundAt = -Infinity;
+let lastGeyserWarningSoundAt = -Infinity;
+let lastGeyserEruptionSoundAt = -Infinity;
+const activeVoices = new Set();
+
+function updateSoundToggleButtons() {
+  soundToggleButtons.forEach((button) => {
+    button.textContent = audioUnavailable
+      ? "Sound unavailable"
+      : `Sound: ${soundEnabled ? "ON" : "OFF"}`;
+    button.setAttribute("aria-pressed", String(soundEnabled && !audioUnavailable));
+    button.disabled = audioUnavailable;
+  });
+}
+
+function stopMusic() {
+  if (musicTimer !== null) {
+    window.clearInterval(musicTimer);
+    musicTimer = null;
+  }
+}
+
+function stopActiveVoices() {
+  activeVoices.forEach((voice) => {
+    voice.oscillator.onended = null;
+    voice.oscillator.stop();
+    voice.oscillator.disconnect();
+    voice.gain.disconnect();
+  });
+  activeVoices.clear();
+}
+
+function handleAudioUnavailable() {
+  audioUnavailable = true;
+  soundEnabled = false;
+  stopMusic();
+  if (masterGain && audioContext) {
+    const now = audioContext.currentTime;
+    masterGain.gain.cancelScheduledValues(now);
+    masterGain.gain.value = 0;
+    masterGain.gain.setValueAtTime(0, now);
+  }
+  stopActiveVoices();
+  updateSoundToggleButtons();
+}
+
+function playTone(startFrequency, endFrequency, duration, volume, waveform, delay) {
+  if (!soundEnabled || !audioContext || !masterGain || audioContext.state !== "running") return;
+
+  const startTime = audioContext.currentTime + (delay || 0);
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  const voice = { oscillator, gain };
+  oscillator.type = waveform;
+  oscillator.frequency.setValueAtTime(startFrequency, startTime);
+  oscillator.frequency.exponentialRampToValueAtTime(endFrequency, startTime + duration);
+  gain.gain.setValueAtTime(0.0001, startTime);
+  gain.gain.linearRampToValueAtTime(volume, startTime + 0.035);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
+  oscillator.connect(gain);
+  gain.connect(masterGain);
+  oscillator.onended = () => {
+    activeVoices.delete(voice);
+    oscillator.disconnect();
+    gain.disconnect();
+  };
+  activeVoices.add(voice);
+  oscillator.start(startTime);
+  oscillator.stop(startTime + duration + 0.02);
+}
+
+function playAmbientMusicStep() {
+  if (!soundEnabled) return;
+  const levelOneNotes = [196, 220, 261.63, 293.66, 261.63, 220, 174.61, 196];
+  const levelTwoNotes = [146.83, 174.61, 220, 246.94, 220, 174.61, 130.81, 146.83];
+  const notes = currentLevel === 2 ? levelTwoNotes : levelOneNotes;
+  const frequency = notes[musicStep % notes.length];
+  playTone(frequency, frequency * 0.99, 1.05, 0.14, "sine", 0);
+  playTone(frequency * 1.5, frequency * 1.48, 0.9, 0.045, "sine", 0.1);
+  musicStep += 1;
+}
+
+function startMusic() {
+  if (!soundEnabled || musicTimer !== null) return;
+  musicStep = 0;
+  playAmbientMusicStep();
+  musicTimer = window.setInterval(playAmbientMusicStep, 1450);
+}
+
+function activateSound() {
+  if (!soundEnabled || audioUnavailable) return;
+
+  if (!audioContext) {
+    const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextConstructor) {
+      handleAudioUnavailable();
+      return;
+    }
+
+    audioContext = new AudioContextConstructor();
+    masterGain = audioContext.createGain();
+    masterGain.gain.value = 0.55;
+    masterGain.connect(audioContext.destination);
+  }
+
+  if (audioContext.state === "running") {
+    startMusic();
+  } else {
+    audioContext.resume().then(startMusic).catch(handleAudioUnavailable);
+  }
+}
+
+function toggleSound() {
+  soundEnabled = !soundEnabled;
+  updateSoundToggleButtons();
+
+  if (!soundEnabled) {
+    stopMusic();
+    if (masterGain && audioContext) {
+      const now = audioContext.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.value = 0;
+      masterGain.gain.setValueAtTime(0, now);
+    }
+    stopActiveVoices();
+  } else {
+    if (masterGain && audioContext) {
+      const now = audioContext.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.value = 0.55;
+      masterGain.gain.setValueAtTime(0.55, now);
+    }
+    activateSound();
+  }
+}
+
+function playFootstepSound() {
+  playTone(220, 130, 0.14, 0.15, "triangle", 0);
+}
+
+function playMirrorSound(key) {
+  const now = audioContext ? audioContext.currentTime : 0;
+  if (now - lastMirrorSoundAt < 0.12) return;
+  lastMirrorSoundAt = now;
+  const frequency = key === "q" ? 420 : 520;
+  playTone(frequency, frequency * 1.2, 0.12, 0.055, "sine", 0);
+}
+
+function playCollectorSound() {
+  const now = audioContext ? audioContext.currentTime : 0;
+  if (now - lastCollectorSoundAt < 0.22) return;
+  lastCollectorSoundAt = now;
+  playTone(720, 980, 0.2, 0.15, "sine", 0);
+  playTone(960, 1180, 0.18, 0.075, "sine", 0.1);
+}
+
+function playGeyserWarningSound() {
+  const now = audioContext ? audioContext.currentTime : 0;
+  if (now - lastGeyserWarningSoundAt < 1.4) return;
+  lastGeyserWarningSoundAt = now;
+  playTone(260, 190, 0.45, 0.18, "triangle", 0);
+}
+
+function playGeyserEruptionSound() {
+  const now = audioContext ? audioContext.currentTime : 0;
+  if (now - lastGeyserEruptionSoundAt < 1.4) return;
+  lastGeyserEruptionSoundAt = now;
+  playTone(145, 85, 0.7, 0.22, "triangle", 0);
+}
+
+function playDashSound() {
+  const now = audioContext ? audioContext.currentTime : 0;
+  if (now - lastDashSoundAt < 0.28) return;
+  lastDashSoundAt = now;
+  playTone(520, 170, 0.32, 0.17, "triangle", 0);
+}
+
+function playCompletionSound() {
+  playTone(523.25, 659.25, 0.32, 0.16, "sine", 0);
+  playTone(659.25, 783.99, 0.38, 0.14, "sine", 0.22);
+  playTone(783.99, 1046.5, 0.55, 0.15, "sine", 0.48);
+}
+
+updateSoundToggleButtons();
 
 function getLevelLayout() {
   if (currentLevel === 2) {
@@ -296,6 +493,7 @@ function advanceObjectives() {
 
   if (objectiveStage === completed.length && !gameCompleted) {
     gameCompleted = true;
+    playCompletionSound();
     completeLabel.textContent = `LEVEL ${currentLevel} COMPLETE`;
     completeTitle.textContent = currentLevel === 2 ? "The valley is in balance." : "A bright beginning.";
     completeDescription.textContent = currentLevel === 2
@@ -340,11 +538,13 @@ function startLevel(level) {
   mirror.angle = 0;
   player.directionX = 1;
   player.directionY = 0;
+  player.isDashing = false;
   keysPressed.clear();
   previousFrameTime = 0;
   updateObjectiveUi();
   resizeCanvas();
   setLevelPositions();
+  activateSound();
   requestAnimationFrame(updateGame);
 }
 
@@ -748,7 +948,10 @@ function updateCollectorLighting(beamEnd) {
   const previousCount = activatedCollectors.size;
   getActiveCollectors().forEach((collector, index) => {
     collector.isLit = isBeamTouchingCollector(collector, beamEnd);
-    if (collector.isLit) activatedCollectors.add(index);
+    if (collector.isLit && !activatedCollectors.has(index)) {
+      activatedCollectors.add(index);
+      playCollectorSound();
+    }
   });
   if (objectiveStage === 2 && activatedCollectors.size !== previousCount) {
     updateObjectiveUi();
@@ -763,9 +966,11 @@ function updateGeysers(elapsed) {
     if (geyser.phase === "idle") {
       geyser.phase = "warning";
       geyser.timeLeft = geyser.warningDuration;
+      playGeyserWarningSound();
     } else if (geyser.phase === "warning") {
       geyser.phase = "erupting";
       geyser.timeLeft = geyser.eruptionDuration;
+      playGeyserEruptionSound();
     } else {
       geyser.phase = "idle";
       geyser.timeLeft =
@@ -979,7 +1184,9 @@ function updateGame(time) {
   }
 
   const isDashing = dashRequested && hasDashEnergy && !dashBlockedUntilRelease;
+  const wasDashing = player.isDashing;
   player.isDashing = isDashing;
+  if (isDashing && !wasDashing) playDashSound();
   updateBatteries(isDashing, elapsed);
 
   let mirrorRotation = 0;
@@ -1003,6 +1210,15 @@ function updateGame(time) {
   player.x += stepX;
   player.y += stepY;
   if (hasMovementInput) totalMovementDistance += Math.hypot(stepX, stepY);
+  if (hasMovementInput && !isDashing) {
+    footstepCountdown -= elapsed;
+    if (footstepCountdown <= 0) {
+      playFootstepSound();
+      footstepCountdown = 0.42;
+    }
+  } else {
+    footstepCountdown = 0;
+  }
   if (isDashing) dashWasUsed = true;
   keepPlayerInBounds();
   moveEnergyCollectors(elapsed);
@@ -1028,6 +1244,9 @@ document.addEventListener("keydown", (event) => {
   if (key.startsWith("arrow")) event.preventDefault();
   if (["w", "a", "s", "d", "q", "e", "shift", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
     keysPressed.add(key);
+  }
+  if (!event.repeat && (key === "q" || key === "e")) {
+    playMirrorSound(key);
   }
 });
 
